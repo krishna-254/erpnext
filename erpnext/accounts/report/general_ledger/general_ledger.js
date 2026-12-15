@@ -247,7 +247,33 @@ frappe.query_reports["General Ledger"] = {
 	onload: function () {
 		toggle_reporting_date_rate_filter();
 	},
+	after_refresh: function (report) {
+		show_presentation_currency_note(report);
+	},
 };
+
+function show_presentation_currency_note(report) {
+	const filters = report.get_filter_values();
+	const company_currency = erpnext.get_currency(filters.company);
+	const currency = filters.presentation_currency;
+
+	if (!currency || currency === company_currency || filters.show_amount_in_company_currency) {
+		report.$report_message.hide();
+		return;
+	}
+
+	report.show_report_message(
+		__(
+			"Amounts are converted from {0} to {1} at the exchange rate on {2}, not at each transaction's rate. To see the original amounts, enable {3}.",
+			[
+				company_currency,
+				currency,
+				frappe.datetime.str_to_user(filters.to_date),
+				frappe.utils.bold(__("Add Columns in Transaction Currency")),
+			]
+		)
+	);
+}
 
 async function toggle_reporting_date_rate_filter() {
 	const filter = frappe.query_report.get_filter("convert_at_reporting_date_rate");
