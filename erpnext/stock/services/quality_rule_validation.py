@@ -9,6 +9,8 @@ import frappe
 from frappe import _
 from frappe.utils import get_link_to_form
 
+from erpnext.stock.services.quality_events import STOCK_ENTRY_OUT
+
 
 def validate_quality_rules(doc):
 	QualityRuleValidator(doc).validate()
@@ -58,14 +60,26 @@ class QualityRuleValidator:
 			)
 
 	def warn_same_row_blocks(self):
-		if not any(first.blocks_same_row_as(second) for first in self.triggers for second in self.triggers):
+		outbound_steps = {
+			second.inspect_on
+			for first in self.triggers
+			for second in self.triggers
+			if first.blocks_same_row_as(second)
+		}
+		if not outbound_steps:
 			return
+
+		message = _(
+			"Both Block triggers fall on the same Stock Entry row, which holds one Quality "
+			"Inspection, so one inspection answers both directions."
+		)
+		if STOCK_ENTRY_OUT in outbound_steps:
+			message += " " + _(
+				"To inspect each leg of a Material Transfer separately, use a Stock Entry Type with "
+				"Add to Transit."
+			)
 		frappe.msgprint(
-			_(
-				"Both Block triggers fall on the same Stock Entry row, which holds one Quality "
-				"Inspection, so one inspection answers both directions. To inspect each leg of a "
-				"Material Transfer separately, use a Stock Entry Type with Add to Transit."
-			),
+			message,
 			title=_("Same Row Inspected Twice"),
 			indicator="orange",
 		)

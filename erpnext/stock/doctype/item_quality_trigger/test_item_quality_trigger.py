@@ -254,9 +254,10 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 				self.add_rows(
 					make_test_item(), {**stock_entry_in, "stock_entry_type": stock_entry_type}, raw_materials
 				)
-				self.assertEqual(
-					any("Same Row Inspected Twice" in str(m) for m in frappe.message_log), warned
-				)
+				messages = [str(message) for message in frappe.message_log]
+				self.assertEqual(any("Same Row Inspected Twice" in message for message in messages), warned)
+				# transit exists only for Material Transfer
+				self.assertFalse(any("Add to Transit" in message for message in messages))
 
 	def test_same_row_warning_with_blank_stock_entry_type(self):
 		stock_entry_type = make_stock_entry_type("Material Transfer")
@@ -288,7 +289,7 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 		cases = (
 			("Stock Entry In", make_stock_entry_type("Manufacture"), "Finished Goods"),
 			("Stock Entry Out", make_stock_entry_type("Manufacture"), "Raw Materials"),
-			("Stock Entry Out", "Material Transfer for Manufacture", "Raw Materials"),
+			("Stock Entry Out", "Material Transfer for Manufacture", "Raw Materials.*doc.is_return"),
 			("Stock Entry Out", "Material Consumption for Manufacture", "Raw Materials"),
 			("Stock Entry In", "Material Issue", "Stock Entry Out"),
 			("Stock Entry Out", "Material Receipt", "Stock Entry In"),

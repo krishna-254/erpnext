@@ -84,6 +84,21 @@ class ItemQualityTrigger(Document):
 			]
 		if self.inspect_on in steps:
 			return []
+		if self.inspect_on == STOCK_ENTRY_OUT and purpose == "Material Transfer for Manufacture":
+			return [
+				self.error(
+					_(
+						"{0} covers only the returns of Stock Entry Type {1}. For materials going to "
+						"production, set Inspect On to {2}. For returns, clear the Stock Entry Type and "
+						"set a Condition such as {3}."
+					).format(
+						frappe.bold(_(self.inspect_on)),
+						get_link_to_form("Stock Entry Type", self.stock_entry_type),
+						frappe.bold(_(RAW_MATERIALS)),
+						frappe.bold("doc.is_return"),
+					)
+				)
+			]
 
 		inbound = self.inspect_on in INBOUND_STEPS
 		right_step = next((step for step in steps if (step in INBOUND_STEPS) == inbound), steps[0])
