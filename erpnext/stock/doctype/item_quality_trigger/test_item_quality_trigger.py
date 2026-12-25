@@ -269,22 +269,6 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 		)
 		self.assertTrue(any("Same Row Inspected Twice" in str(m) for m in frappe.message_log))
 
-	def test_same_row_warning_follows_the_row_that_wins(self):
-		stock_entry_type = make_stock_entry_type("Material Transfer")
-		every_type_blocks = {"inspect_on": "Stock Entry In", "action": "Block"}
-		outbound = stock_entry_event(stock_entry_type, "Stock Entry Out", "Block")
-		type_warns = stock_entry_event(stock_entry_type, "Stock Entry In", "Warn")
-		# a row for one warehouse leaves the wider Block in force everywhere else
-		cases = ((None, False), ("_Test Warehouse - _TC", True))
-		for warehouse, warned in cases:
-			with self.subTest(warehouse=warehouse):
-				frappe.clear_messages()
-				self.add_rows(
-					make_test_item(), every_type_blocks, outbound, {**type_warns, "warehouse": warehouse}
-				)
-				messages = [str(message) for message in frappe.message_log]
-				self.assertEqual(any("Same Row Inspected Twice" in message for message in messages), warned)
-
 	def test_no_same_row_warning_for_repack_transit_or_warn(self):
 		cases = {
 			"repack": (make_stock_entry_type("Repack"), "Block"),

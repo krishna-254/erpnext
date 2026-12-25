@@ -800,7 +800,7 @@
    "options": "Item Tax"
   },
   {
-   "description": "Which movements of this item are inspected. These rows are checked first, then the Item Group's rows, nearest group first. The first row that matches a movement decides it.",
+   "description": "Which movements of this item are inspected. These rows are checked first, then the Item Group's rows, nearest group first. If more than one row matches, the most specific one decides: a row with a Condition, then Supplier, Warehouse, Stock Entry Type.",
    "fieldname": "quality_triggers",
    "fieldtype": "Table",
    "label": "Quality Triggers",
@@ -1115,7 +1115,7 @@
  "image_field": "image",
  "links": [],
  "make_attachments_public": 1,
- "modified": "2026-12-25 14:40:48.188228",
+ "modified": "2026-12-25 15:29:22.427043",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item",

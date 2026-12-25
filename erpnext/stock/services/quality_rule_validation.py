@@ -41,7 +41,7 @@ class QualityRuleValidator:
 					_(
 						"Quality Triggers rows #{0} and #{1} have the same Inspect On ({2}) and the same "
 						"filters, so only row #{0} would ever apply. Remove one row, change its filters, "
-						"or add a Condition to it."
+						"or add a Condition to it. A row with a Condition is used before every row without one."
 					).format(first.idx, second.idx, frappe.bold(_(first.inspect_on))),
 					title=_("Duplicate Quality Trigger"),
 				)
@@ -70,7 +70,8 @@ class QualityRuleValidator:
 		)
 		advice = _(
 			"Set the Action of row #{0} to {1}, or remove the row. If the supplier may skip the "
-			"check, add a Condition to row #{0}, such as {2}."
+			"check, add a Condition to row #{0}, such as {2}. A row with a Condition is used before "
+			"every row without one."
 		).format(
 			row.idx,
 			frappe.bold(_(stricter.action)),
@@ -100,8 +101,6 @@ class QualityRuleValidator:
 			for first in self.triggers
 			for second in self.triggers
 			if first.blocks_same_row_as(second)
-			and not self.is_replaced(first, second.stock_entry_type)
-			and not self.is_replaced(second, first.stock_entry_type)
 		}
 		if not outbound_steps:
 			return
@@ -119,16 +118,4 @@ class QualityRuleValidator:
 			message,
 			title=_("Same Row Inspected Twice"),
 			indicator="orange",
-		)
-
-	def is_replaced(self, row, stock_entry_type):
-		"""Whether a more specific row always takes this row's place on that Stock Entry Type."""
-		if row.condition or row.stock_entry_type or not stock_entry_type:
-			return False
-		return any(
-			other.stock_entry_type == stock_entry_type
-			and not other.condition
-			and row.covers(other)
-			and (row.warehouse or None) == (other.warehouse or None)
-			for other in self.triggers
 		)
