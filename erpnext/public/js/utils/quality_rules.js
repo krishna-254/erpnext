@@ -25,10 +25,11 @@ const PURPOSES_OF_OTHER_STEPS = {
 	],
 };
 const SUPPLIER_STEPS = ["Purchase", "Goods Inward Note"];
+const STEPS_WITHOUT_WAREHOUSE = ["Goods Inward Note", "Operation"];
 const QUARANTINE_STEPS = ["Purchase", "Customer Return", "Finished Goods", "Stock Entry In"];
 const SPECIAL_WAREHOUSE_TYPES = ["Quality", "Rejected", "Transit"];
 
-const ONLY_WHEN_FIELDS = ["stock_entry_type", "warehouse", "supplier", "condition"];
+const ONLY_WHEN_FIELDS = ["stock_entry_type", "operation", "warehouse", "supplier", "condition"];
 
 // The server sends Only When with every saved row. This gives a row being edited the
 // same text as only_when of item_quality_trigger.py.
@@ -79,7 +80,8 @@ frappe.ui.form.on("Item Quality Trigger", {
 		const row = locals[cdt][cdn];
 		const updates = { stock_entry_type: null };
 		if (!SUPPLIER_STEPS.includes(row.inspect_on)) updates.supplier = null;
-		if (row.inspect_on === "Goods Inward Note") updates.warehouse = null;
+		if (STEPS_WITHOUT_WAREHOUSE.includes(row.inspect_on)) updates.warehouse = null;
+		if (row.inspect_on !== "Operation") updates.operation = null;
 		if (row.action === "Quarantine" && !can_quarantine(row)) {
 			updates.action = "Block";
 		}
@@ -100,6 +102,7 @@ frappe.ui.form.on("Item Quality Trigger", {
 		check_quality_warehouse(frm, cdt, cdn);
 	},
 	stock_entry_type: set_only_when,
+	operation: set_only_when,
 	supplier: set_only_when,
 	condition: set_only_when,
 });

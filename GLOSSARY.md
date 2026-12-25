@@ -236,11 +236,11 @@ An order where we are the subcontractor: a **Customer** sends raw materials and 
 ## Quality
 
 **Quality Trigger**:
-A row of the Quality Triggers table on an **Item** or an Item Group. It names the **Inspection Step** at which the item, or every item in the group, needs a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root. When several rows of one table match, the most specific one applies: a row with a Condition first, then with a Supplier, a Warehouse, a Stock Entry Type.
+A row of the Quality Triggers table on an **Item** or an Item Group. It names the **Inspection Step** at which the item, or every item in the group, needs a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root. When several rows of one table match, the most specific one applies: a row with a Condition first, then with a Supplier, a Warehouse, an Operation, a Stock Entry Type.
 _Avoid_: Inspection rule
 
 **Inspection Step**:
-The business step a stock movement belongs to, chosen in Inspect On: Purchase, Goods Inward Note, Delivery, Customer Return, Finished Goods, Raw Materials, Stock Entry In or Stock Entry Out. One movement belongs to one step or to none.
+The business step a stock movement belongs to, chosen in Inspect On: Purchase, Goods Inward Note, Delivery, Customer Return, Finished Goods, Raw Materials, Stock Entry In or Stock Entry Out. One movement belongs to one step or to none. The step Operation is the completion of a **Job Card**, which moves no stock.
 _Avoid_: Document and direction, inspection event
 
 **Quality Control Warehouse**:
@@ -252,11 +252,11 @@ The quantity of one **Item**, and of one **Batch** if it has one, that one **Vou
 _Avoid_: Lot (alone; it clashes with **Batch**), QC Lot
 
 **Inspection Point**:
-One movement of one **Voucher** row, inbound or outbound, that a **Quality Trigger** says must be inspected, with the action that applies to it.
+One movement of one **Voucher** row, inbound or outbound, or the completion of one **Job Card**, that a **Quality Trigger** says must be inspected, with the action that applies to it.
 _Avoid_: Required trigger, resolved trigger
 
 **Inspection Plan**:
-All the **Inspection Points** of one **Voucher**, worked out from the warehouses the user entered, before any quarantine routing. Not related to **Production Plan**.
+All the **Inspection Points** of one **Voucher** or **Job Card**, worked out from the warehouses the user entered, before any quarantine routing. Not related to **Production Plan**.
 _Avoid_: Quality plan
 
 ## Projects

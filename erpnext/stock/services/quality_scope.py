@@ -13,7 +13,7 @@ from frappe.utils.nestedset import get_ancestors_of
 RULE_FIELDS = ("quality_rule_source_type", "quality_rule_source", "quality_rule")
 
 # a row with the first of these filters beats a row without it, then the next one decides
-FILTERS_BY_WEIGHT = ("condition", "supplier", "warehouse", "stock_entry_type")
+FILTERS_BY_WEIGHT = ("condition", "supplier", "warehouse", "operation", "stock_entry_type")
 
 
 def records_for_item(item_code: str) -> list:

@@ -110,7 +110,7 @@
  "icon": "cog",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-22 07:01:21.000000",
+ "modified": "2026-12-25 16:08:12.736305",
  "modified_by": "Administrator",
  "module": "Manufacturing",
  "name": "Operation",
@@ -137,6 +137,10 @@
    "role": "Manufacturing Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "role": "Item Manager",
+   "select": 1
   }
  ],
  "quick_entry": 1,

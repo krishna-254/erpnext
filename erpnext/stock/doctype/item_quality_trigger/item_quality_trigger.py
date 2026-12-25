@@ -8,6 +8,7 @@ from frappe.utils import get_link_to_form
 
 from erpnext.stock.services.quality_events import (
 	GOODS_INWARD_NOTE,
+	OPERATION,
 	QUARANTINE_STEPS,
 	RAW_MATERIALS,
 	SINGLE_ROW_TRANSFER_PURPOSES,
@@ -18,7 +19,7 @@ from erpnext.stock.services.quality_events import (
 	steps_of_purpose,
 )
 
-FILTER_FIELDS = ("stock_entry_type", "warehouse", "supplier")
+FILTER_FIELDS = ("stock_entry_type", "operation", "warehouse", "supplier")
 STRICTNESS = {"Warn": 0, "Block": 1, "Quarantine": 2}
 INBOUND_STEPS = {*QUARANTINE_STEPS, GOODS_INWARD_NOTE}
 
@@ -42,12 +43,14 @@ class ItemQualityTrigger(Document):
 			"Customer Return",
 			"Finished Goods",
 			"Raw Materials",
+			"Operation",
 			"Stock Entry In",
 			"Stock Entry Out",
 		]
 		inspection_basis: DF.Literal["Sample", "Each Quantity"]
 		inspection_template: DF.Link | None
 		only_when: DF.Data | None
+		operation: DF.Link | None
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
@@ -159,6 +162,18 @@ class ItemQualityTrigger(Document):
 			errors.append(
 				self.error(
 					_("A Goods Inward Note moves no stock, so a Warehouse cannot match. Clear the Warehouse.")
+				)
+			)
+		if self.warehouse and self.inspect_on == OPERATION:
+			errors.append(
+				self.error(_("A Job Card moves no stock, so a Warehouse cannot match. Clear the Warehouse."))
+			)
+		if self.operation and self.inspect_on != OPERATION:
+			errors.append(
+				self.error(
+					_(
+						"The Operation filter applies only when Inspect On is {0}. Clear the Operation."
+					).format(frappe.bold(_(OPERATION)))
 				)
 			)
 		if self.supplier and self.inspect_on not in SUPPLIER_STEPS:

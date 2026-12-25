@@ -14,6 +14,7 @@
   "only_when",
   "only_when_section",
   "stock_entry_type",
+  "operation",
   "warehouse",
   "supplier",
   "column_break_only_when",
@@ -31,7 +32,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Inspect On",
-   "options": "\nPurchase\nGoods Inward Note\nDelivery\nCustomer Return\nFinished Goods\nRaw Materials\nStock Entry In\nStock Entry Out",
+   "options": "\nPurchase\nGoods Inward Note\nDelivery\nCustomer Return\nFinished Goods\nRaw Materials\nOperation\nStock Entry In\nStock Entry Out",
    "reqd": 1
   },
   {
@@ -71,7 +72,7 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "eval:doc.stock_entry_type || doc.warehouse || doc.supplier || doc.condition",
+   "collapsible_depends_on": "eval:doc.stock_entry_type || doc.operation || doc.warehouse || doc.supplier || doc.condition",
    "fieldname": "only_when_section",
    "fieldtype": "Section Break",
    "label": "Only When"
@@ -84,7 +85,14 @@
    "options": "Stock Entry Type"
   },
   {
-   "depends_on": "eval:doc.inspect_on != \"Goods Inward Note\"",
+   "depends_on": "eval:doc.inspect_on == \"Operation\"",
+   "fieldname": "operation",
+   "fieldtype": "Link",
+   "label": "Operation",
+   "options": "Operation"
+  },
+  {
+   "depends_on": "eval:![\"Goods Inward Note\", \"Operation\"].includes(doc.inspect_on)",
    "description": "The target of stock coming in, the source of stock going out.",
    "fieldname": "warehouse",
    "fieldtype": "Link",
@@ -103,7 +111,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Python expression on the transaction: doc and row are in scope.",
+   "description": "Python expression on the transaction: doc and row are in scope. For a Job Card, row holds its item_code and qty.",
    "fieldname": "condition",
    "fieldtype": "Code",
    "label": "Condition",
@@ -146,7 +154,7 @@
  "grid_page_length": 50,
  "istable": 1,
  "links": [],
- "modified": "2026-12-25 15:42:03.471745",
+ "modified": "2026-12-25 16:08:03.162707",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item Quality Trigger",

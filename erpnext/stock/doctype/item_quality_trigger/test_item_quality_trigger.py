@@ -103,7 +103,7 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 		self.assertIsNone(row.stock_entry_type)
 
 	def test_quarantine_is_only_for_stock_coming_in(self):
-		for inspect_on in ("Goods Inward Note", "Delivery", "Raw Materials", "Stock Entry Out"):
+		for inspect_on in ("Goods Inward Note", "Delivery", "Raw Materials", "Operation", "Stock Entry Out"):
 			with self.subTest(inspect_on=inspect_on):
 				self.assertRaisesRegex(
 					frappe.ValidationError,
@@ -116,14 +116,22 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 			with self.subTest(inspect_on=inspect_on):
 				self.add_rows(make_test_item(), {"inspect_on": inspect_on, "action": "Quarantine"})
 
-	def test_goods_inward_note_takes_no_warehouse(self):
-		self.assertRaisesRegex(
-			frappe.ValidationError,
-			"Clear the Warehouse",
-			self.add_rows,
-			make_test_item(),
-			{"inspect_on": "Goods Inward Note", "warehouse": "_Test Warehouse - _TC"},
+	def test_filter_the_step_cannot_match_is_refused(self):
+		cases = (
+			("Goods Inward Note", {"warehouse": "_Test Warehouse - _TC"}, "Clear the Warehouse"),
+			("Operation", {"warehouse": "_Test Warehouse - _TC"}, "Clear the Warehouse"),
+			("Operation", {"supplier": TEST_SUPPLIER}, "Clear the Supplier"),
+			("Finished Goods", {"operation": "_Test Operation 1"}, "Clear the Operation"),
 		)
+		for inspect_on, filters, message in cases:
+			with self.subTest(inspect_on=inspect_on, **filters):
+				self.assertRaisesRegex(
+					frappe.ValidationError,
+					message,
+					self.add_rows,
+					make_test_item(),
+					{"inspect_on": inspect_on, **filters},
+				)
 
 	def test_quality_warehouse_cannot_scope_a_trigger(self):
 		from erpnext.stock.services.test_quality_quarantine import make_qc_store, make_qc_warehouse
@@ -156,6 +164,7 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 			{"inspect_on": "Purchase"},
 			{"inspect_on": "Purchase", "supplier": TEST_SUPPLIER, "warehouse": "_Test Warehouse - _TC"},
 			{**stock_entry_out, "warehouse": "_Test Warehouse - _TC"},
+			{"inspect_on": "Operation", "operation": "_Test Operation 1"},
 		)
 		for row in cases:
 			with self.subTest(**row):
@@ -354,12 +363,14 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 				"stock_entry_type": "Material Receipt",
 				"condition": "row.qty > 100",
 			},
+			{"inspect_on": "Operation", "operation": "_Test Operation 1"},
 		)
-		plain, purchase, stock_entry = frappe.get_doc("Item", item.name).as_dict().quality_triggers
+		plain, purchase, stock_entry, operation = frappe.get_doc("Item", item.name).as_dict().quality_triggers
 
 		self.assertEqual(plain.only_when, "")
 		self.assertEqual(purchase.only_when, f"Warehouse: {warehouse} · Supplier: {TEST_SUPPLIER}")
 		self.assertEqual(
 			stock_entry.only_when, "Stock Entry Type: Material Receipt · Condition: row.qty > 100"
 		)
+		self.assertEqual(operation.only_when, "Operation: _Test Operation 1")
 		self.assertEqual(frappe.get_doc(purchase).describe(), f"Purchase · Block · {purchase.only_when}")

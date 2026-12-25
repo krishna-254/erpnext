@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: GNU General Public License v3. See license.txt
 
-"""The Inspection Plan of a stock document: one Inspection Point per movement
+"""The Inspection Plan of a stock document or a Job Card: one Inspection Point per movement
 that a Quality Trigger row says must be inspected.
 
 Each row is split into directional movements (inbound into a target warehouse,
@@ -202,6 +202,8 @@ def _resolve_points(doc):
 def _filters_pass(trigger, doc, row, warehouse):
 	# validation leaves a filter only on the steps whose documents carry its value
 	if trigger.stock_entry_type and trigger.stock_entry_type != doc.get("stock_entry_type"):
+		return False
+	if trigger.operation and trigger.operation != doc.get("operation"):
 		return False
 	if trigger.supplier and trigger.supplier != doc.get("supplier"):
 		return False

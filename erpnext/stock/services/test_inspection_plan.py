@@ -652,6 +652,168 @@ class TestRawMaterialsStep(ERPNextTestSuite):
 				self.assertRaisesRegex(frappe.ValidationError, "Quality Inspection is required", entry.submit)
 
 
+class TestOperationStep(ERPNextTestSuite):
+	def make_job_card(self, item_code=None):
+		from erpnext.manufacturing.doctype.job_card import test_job_card
+
+		workstation = test_job_card.make_jc_review_workstation()
+		operation = test_job_card.make_jc_review_operation(workstation)
+		work_order = test_job_card.make_jc_review_work_order(
+			item_code or make_test_item().name,
+			[{"item_code": test_job_card.make_jc_review_item(), "qty": 1}],
+			[{"operation": operation, "workstation": workstation, "time_in_mins": 6}],
+			skip_transfer=1,
+		)
+		[job_card] = test_job_card.get_jc_review_job_cards(work_order.name)
+		return self.complete(job_card)
+
+	def complete(self, job_card, completed_qty=10):
+		from erpnext.manufacturing.doctype.job_card.test_job_card import jc_review_log
+
+		job_card.set("time_logs", [jc_review_log("2031-03-06 08:00:00", 60, completed_qty)])
+		job_card.save()
+		return job_card
+
+	def add_rule(self, item_code, **fields):
+		(row,) = add_trigger_rows("Item", item_code, [{"inspect_on": "Operation", **fields}])
+		return row
+
+	def assert_submit_refused(self, job_card, message):
+		self.assertRaisesRegex(frappe.ValidationError, message, job_card.submit)
+		job_card.reload()
+
+	def test_block_needs_an_accepted_inspection(self):
+		job_card = self.make_job_card()
+		template = make_qi_template()
+		rule = self.add_rule(job_card.production_item, inspection_template=template, sample_size=3)
+		self.assert_submit_refused(job_card, "^Quality Inspection is required")
+
+		inspection = frappe.get_doc("Quality Inspection", job_card.make_quality_inspection())
+		self.assertEqual(
+			(inspection.item_code, inspection.inspection_type, inspection.sample_size),
+			(job_card.production_item, "In Process", 3),
+		)
+		self.assertEqual(inspection.quality_rule, rule.describe())
+		self.assertEqual(inspection.quality_inspection_template, template)
+		self.assertEqual(len(inspection.readings), 1)
+
+		job_card.reload()
+		self.assertEqual(job_card.quality_inspection, inspection.name)
+		self.assert_submit_refused(job_card, "is not submitted")
+
+		accept_inspection(inspection.name)
+		job_card.reload().submit()
+		self.assertEqual(job_card.docstatus, 1)
+
+	def test_rejected_inspection_is_replaced_by_a_new_one(self):
+		job_card = self.make_job_card()
+		self.add_rule(job_card.production_item)
+		rejected = frappe.get_doc("Quality Inspection", job_card.make_quality_inspection())
+		rejected.update({"manual_inspection": 1, "status": "Rejected"})
+		rejected.submit()
+		self.assert_submit_refused(job_card.reload(), "was rejected. Correct the work")
+
+		job_card.quality_inspection = None
+		job_card.save()
+		accept_inspection(job_card.make_quality_inspection())
+		job_card.reload().submit()
+		self.assertEqual(job_card.docstatus, 1)
+
+	def test_warn_and_a_lost_quantity_ask_for_nothing(self):
+		warned = self.make_job_card()
+		self.add_rule(warned.production_item, action="Warn")
+		warned.submit()
+
+		lost = self.make_job_card()
+		self.add_rule(lost.production_item)
+		self.complete(lost, completed_qty=0)
+		lost.process_loss_qty = lost.for_quantity
+		lost.submit()
+		self.assertEqual((warned.docstatus, lost.docstatus), (1, 1))
+
+	def test_job_card_and_its_inspection_cancel_in_any_order(self):
+		for first in ("Job Card", "Quality Inspection"):
+			with self.subTest(first=first):
+				job_card = self.make_job_card()
+				self.add_rule(job_card.production_item)
+				inspection = job_card.make_quality_inspection()
+				accept_inspection(inspection)
+				job_card.reload().submit()
+
+				names = {"Job Card": job_card.name, "Quality Inspection": inspection}
+				for doctype in sorted(names, key=lambda doctype: doctype != first):
+					frappe.get_doc(doctype, names[doctype]).cancel()
+				self.assertFalse(frappe.db.get_value("Job Card", job_card.name, "quality_inspection"))
+
+	def test_row_for_one_operation_beats_a_row_for_every_operation(self):
+		job_card, other_card = self.make_job_card(), self.make_job_card()
+		for card, winner in ((job_card, 2), (other_card, 1)):
+			add_trigger_rows(
+				"Item",
+				card.production_item,
+				[
+					{"inspect_on": "Operation"},
+					{"inspect_on": "Operation", "operation": job_card.operation, "action": "Warn"},
+				],
+			)
+			self.assertEqual([point.rule.idx for point in plan_points(card)], [winner])
+
+	def test_which_job_cards_ask(self):
+		job_card = self.make_job_card()
+		self.add_rule(job_card.production_item)
+		cases = {
+			"plain": ({}, True),
+			"corrective": ({"is_corrective_job_card": 1}, True),
+			"subcontracted": ({"is_subcontracted": 1}, False),
+			"semi-finished good": ({"finished_good": make_test_item().name}, False),
+		}
+		for case, (fields, asks) in cases.items():
+			with self.subTest(case=case):
+				card = frappe.copy_doc(job_card).update(fields)
+				self.assertEqual(bool(plan_points(card)), asks)
+
+	def test_operation_and_finished_goods_ask_once_each(self):
+		from erpnext.manufacturing.doctype.job_card.test_job_card import TestJobCard
+
+		work_order = TestJobCard.make_semi_fg_work_order(self, "_Test QC Operation")
+		semi_finished_good = work_order.operations[0].finished_good
+		add_trigger_rows(
+			"Item",
+			semi_finished_good,
+			[{"inspect_on": "Operation", "action": "Warn"}, {"inspect_on": "Finished Goods"}],
+		)
+		job_card = TestJobCard.get_semi_fg_job_card(self, work_order, work_order.operations[0].operation)
+		self.assertEqual([point.rule.inspect_on for point in plan_points(job_card)], ["Operation"])
+
+		self.complete(job_card, completed_qty=job_card.for_quantity).submit()
+		entry = frappe.get_doc(job_card.make_stock_entry_for_semi_fg_item())
+		self.assertEqual([point.rule.inspect_on for point in plan_points(entry)], ["Finished Goods"])
+
+	def test_inspection_names_the_serials_of_the_job_card(self):
+		item = make_item(
+			f"_Test QC Serial Item {frappe.generate_hash(length=8)}",
+			{"is_stock_item": 1, "has_serial_no": 1},
+		)
+		serials = [f"QCJC-{frappe.generate_hash(length=8)}" for _ in range(2)]
+		for serial_no in serials:
+			frappe.get_doc(
+				{
+					"doctype": "Serial No",
+					"item_code": item.name,
+					"serial_no": serial_no,
+					"company": "_Test Company",
+				}
+			).insert()
+		job_card = self.make_job_card(item.name)
+		job_card.db_set("serial_no", serials[0])
+		self.add_rule(item.name)
+
+		inspection = frappe.get_doc("Quality Inspection", job_card.make_quality_inspection())
+		self.assertEqual(inspection.serial_no, serials[0])
+		inspection.serial_no = serials[1]
+		self.assertRaisesRegex(frappe.ValidationError, "not on the document row", inspection.save)
+
+
 def make_submitted_inspection(item_code):
 	qi = frappe.get_doc(
 		{
