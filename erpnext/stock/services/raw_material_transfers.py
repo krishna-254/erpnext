@@ -27,7 +27,10 @@ class RawMaterialTransfers:
 		if self.doc.get("purpose") not in CONSUMPTION_PURPOSES or not self.doc.get("work_order"):
 			return False
 		qty_by_warehouse = self.moved_qty.get(item_code, {})
-		qty = qty_by_warehouse.get(warehouse, 0) if warehouse else sum(qty_by_warehouse.values())
+		qty = sum(qty_by_warehouse.values())
+		if warehouse:
+			# a return may put the stock of several stores back into one of them
+			qty = min(qty, qty_by_warehouse.get(warehouse, 0))
 		return flt(qty, 9) > 0
 
 	@cached_property

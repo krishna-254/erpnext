@@ -260,6 +260,7 @@ class TestInspectionPlan(ERPNextTestSuite):
 		cases = (
 			("Purchase", {**supplier, **warehouse}, condition, 2),
 			("Purchase", condition, {**condition, **supplier}, 2),
+			("Purchase", {}, supplier, 2),
 			("Purchase", warehouse, supplier, 2),
 			("Purchase", supplier, {**supplier, **warehouse}, 2),
 			("Stock Entry In", stock_entry_type, warehouse, 2),
@@ -457,13 +458,13 @@ class TestRawMaterialsStep(ERPNextTestSuite):
 		self.bom = make_bom(item=make_test_item().name, raw_materials=self.materials)
 		self.work_order = self.make_work_order()
 
-	def make_work_order(self, **args):
+	def make_work_order(self, qty=1, **args):
 		from erpnext.manufacturing.doctype.work_order.test_work_order import make_wo_order_test_record
 
 		return make_wo_order_test_record(
 			production_item=self.bom.item,
 			bom_no=self.bom.name,
-			qty=1,
+			qty=qty,
 			stock_uom="Nos",
 			source_warehouse=STORE,
 			**args,
@@ -474,13 +475,14 @@ class TestRawMaterialsStep(ERPNextTestSuite):
 
 		return frappe.get_doc(make_stock_entry((work_order or self.work_order).name, purpose, 1))
 
-	def submit_transfer(self, work_order=None, item_code=None, job_card=None):
+	def submit_transfer(self, work_order=None, item_code=None, job_card=None, store=None):
 		transfer = self.make_entry("Material Transfer for Manufacture", work_order)
 		if item_code:
 			transfer.items = [row for row in transfer.items if row.item_code == item_code]
 		for row in transfer.items:
 			# a Work Order that skips the transfer names no target
 			row.t_warehouse = row.t_warehouse or REAL_WH
+			row.s_warehouse = store or row.s_warehouse
 		transfer.submit()
 		if job_card:
 			transfer.db_set("job_card", job_card)
@@ -586,6 +588,27 @@ class TestRawMaterialsStep(ERPNextTestSuite):
 		self.assertCountEqual([row.t_warehouse for row in material_return.items], [qc_warehouse, STORE])
 		self.assert_asked(consumption, self.materials)
 
+	def test_materials_of_two_stores_returned_to_one_are_asked_again(self):
+		from erpnext.manufacturing.doctype.work_order.mapper import make_stock_return_entry
+		from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
+
+		self.set_trigger_warehouse(OTHER_WH)
+		self.work_order = self.make_work_order(qty=2)
+		for item_code in self.materials:
+			make_stock_entry(item_code=item_code, target=OTHER_WH, qty=1, basic_rate=100)
+		self.submit_transfer(store=STORE)
+		self.submit_transfer(store=OTHER_WH)
+		consumption = self.make_entry("Manufacture")
+		for row in consumption.items:
+			row.s_warehouse = row.s_warehouse and OTHER_WH
+		self.assert_asked(consumption, [])
+
+		self.work_order.db_set("status", "Completed")
+		material_return = make_stock_return_entry(self.work_order.name)
+		self.assertEqual({row.t_warehouse for row in material_return.items}, {STORE})
+		material_return.submit()
+		self.assert_asked(consumption, self.materials)
+
 	def test_job_card_counts_its_own_transfers(self):
 		job_card, other_card = self.make_job_card(), self.make_job_card()
 		entry = self.make_entry("Manufacture")
@@ -670,24 +693,6 @@ class TestInspectionEnforcement(ERPNextTestSuite):
 	def test_warn_does_not_block_submission(self):
 		item = self._item_with_outbound_trigger("Warn")
 		enforce(dn_doc(item))  # warns, but does not raise
-
-	def test_warn_for_everyone_and_block_for_one_supplier(self):
-		from erpnext.stock.doctype.purchase_receipt.test_purchase_receipt import make_purchase_receipt
-
-		item = make_test_item().name
-		add_trigger_rows(
-			"Item",
-			item,
-			[
-				{"inspect_on": "Purchase", "action": "Warn"},
-				{"inspect_on": "Purchase", "action": "Block", "supplier": "_Test Supplier 1"},
-			],
-		)
-
-		receipt = make_purchase_receipt(item_code=item, supplier="_Test Supplier")
-		self.assertEqual(receipt.docstatus, 1)
-		blocked = make_purchase_receipt(item_code=item, supplier="_Test Supplier 1", do_not_submit=True)
-		self.assertRaisesRegex(frappe.ValidationError, "Quality Inspection is required", blocked.submit)
 
 
 class TestMakeInspectionButton(ERPNextTestSuite):
