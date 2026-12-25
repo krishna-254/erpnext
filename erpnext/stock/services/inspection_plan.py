@@ -25,9 +25,10 @@ from erpnext.stock.services.goods_inward import (
 	get_custody_key,
 	is_decided_in_custody,
 )
-from erpnext.stock.services.quality_events import INBOUND, movements_of
+from erpnext.stock.services.quality_events import INBOUND, RAW_MATERIALS, movements_of
 from erpnext.stock.services.quality_scope import RULE_FIELDS, get_sample_size, records_for_item, rule_fields
 from erpnext.stock.services.quality_warehouse import is_quality_warehouse
+from erpnext.stock.services.raw_material_transfers import RawMaterialTransfers
 
 
 @dataclass
@@ -150,6 +151,7 @@ def _resolve_points(doc):
 	decided_in_custody = {
 		key for key, coverage in get_custody_coverage(doc).items() if is_decided_in_custody(coverage)
 	}
+	transfers = RawMaterialTransfers(doc)
 
 	for row, direction, warehouse, step in movements_of(doc):
 		if not step:
@@ -178,6 +180,10 @@ def _resolve_points(doc):
 			None,
 		)
 		if not trigger:
+			continue
+
+		# the transfer was the inspection step of a material it took out of the store
+		if step == RAW_MATERIALS and transfers.already_moved(item_code):
 			continue
 
 		yield InspectionPoint(

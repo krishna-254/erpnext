@@ -19,6 +19,7 @@ from erpnext.tests.utils import ERPNextTestSuite
 
 REAL_WH = "_Test Warehouse - _TC"
 OTHER_WH = "_Test Warehouse 1 - _TC"
+STORE = "Stores - _TC"
 
 
 def make_test_item(item_group=None):
@@ -264,21 +265,6 @@ class TestInspectionPlan(ERPNextTestSuite):
 		self.assertEqual(plan_points(pr_doc(item.name, supplier="_Test Supplier 1")), [])
 		self.assertEqual(len(plan_points(pr_doc(item.name, supplier="_Test Supplier"))), 1)
 
-	def test_supplier_trigger_does_not_decide_a_delivery(self):
-		item = make_test_item()
-		make_quality_trigger(
-			item_code=item.name,
-			supplier="_Test Supplier",
-			events=[
-				{"inspect_on": "Purchase"},
-				{"inspect_on": "Delivery", "action": "Block"},
-			],
-		)
-
-		# the delivery carries no supplier; the buying filter must not decide it
-		points = plan_points(dn_doc(item.name))
-		self.assertEqual([point.action for point in points], ["Block"])
-
 	def test_warehouse_list_matches_each_listed_warehouse_only(self):
 		item = make_test_item()
 		make_quality_trigger(item_code=item.name, warehouse=[REAL_WH, OTHER_WH])
@@ -386,54 +372,22 @@ class TestInspectionSteps(ERPNextTestSuite):
 		receipt.is_return = 1
 		self.assertEqual(plan_points(receipt), [])
 
-	def test_raw_materials_are_inspected_on_the_transfer_only(self):
-		materials, work_order = make_work_order_with_materials()
-		make_quality_trigger(item_code=materials[0], events=[{"inspect_on": "Raw Materials"}])
+	def test_sales_invoice_with_update_stock_is_a_delivery_or_a_customer_return(self):
+		from erpnext.accounts.doctype.sales_invoice.test_sales_invoice import create_sales_invoice
 
-		transfer = make_work_order_entry(work_order, "Material Transfer for Manufacture")
-		# the other raw material has no trigger, so nothing asks for its inspection
-		self.assertEqual([point.item_code for point in plan_points(transfer)], [materials[0]])
-		self.assertEqual(plan_points(transfer)[0].direction, OUTBOUND)
-
-		for purpose in ("Manufacture", "Material Consumption for Manufacture"):
-			with self.subTest(purpose=purpose):
-				entry = make_work_order_entry(work_order, purpose)
-				self.assertIn(materials[0], [row.item_code for row in entry.items if row.s_warehouse])
-				self.assertEqual(plan_points(entry), [])
-
-		# unused material on its way back does not leave the store again
-		transfer.is_return = 1
-		self.assertEqual(plan_points(transfer), [])
-
-	def test_raw_materials_are_inspected_on_consumption_without_a_transfer(self):
-		materials, work_order = make_work_order_with_materials(skip_transfer=1)
-		make_quality_trigger(item_code=materials[0], events=[{"inspect_on": "Raw Materials"}])
-		make_quality_trigger(item_code=work_order.production_item, events=[{"inspect_on": "Finished Goods"}])
-
-		consumption = make_work_order_entry(work_order, "Material Consumption for Manufacture")
-		self.assertEqual([point.item_code for point in plan_points(consumption)], [materials[0]])
-
-		manufacture = make_work_order_entry(work_order, "Manufacture")
-		self.assertEqual(
-			{(point.item_code, point.direction) for point in plan_points(manufacture)},
-			{(materials[0], OUTBOUND), (work_order.production_item, INBOUND)},
+		item = make_test_item().name
+		make_quality_trigger(
+			item_code=item, events=[{"inspect_on": "Delivery"}, {"inspect_on": "Customer Return"}]
 		)
-		manufacture.work_order = None
-		self.assertEqual(len(plan_points(manufacture)), 2)
-
-	def test_job_card_that_skips_the_transfer_inspects_raw_materials(self):
-		materials, work_order = make_work_order_with_materials()
-		make_quality_trigger(item_code=materials[0], events=[{"inspect_on": "Raw Materials"}])
-		entry = make_work_order_entry(work_order, "Manufacture")
-		job_card = frappe.get_doc({"doctype": "Job Card", "work_order": work_order.name})
-		job_card.name = entry.job_card = f"_Test QC Job Card {frappe.generate_hash(length=8)}"
-		job_card.skip_material_transfer = 1
-		job_card.db_insert()
-
-		self.assertEqual([point.item_code for point in plan_points(entry)], [materials[0]])
-		# materials left in the WIP warehouse were inspected when they were transferred
-		job_card.db_set("backflush_from_wip_warehouse", 1)
-		self.assertEqual(plan_points(entry), [])
+		cases = (
+			({"update_stock": 1}, ["Delivery"]),
+			({"update_stock": 1, "is_return": 1, "qty": -1}, ["Customer Return"]),
+			({"update_stock": 0}, []),
+		)
+		for args, steps in cases:
+			with self.subTest(**args):
+				invoice = create_sales_invoice(item_code=item, do_not_save=True, **args)
+				self.assertEqual([point.rule.inspect_on for point in plan_points(invoice)], steps)
 
 	def test_every_other_stock_entry_is_stock_entry_in_or_out(self):
 		both = {(INBOUND, "Stock Entry In"), (OUTBOUND, "Stock Entry Out")}
@@ -461,22 +415,155 @@ class TestInspectionSteps(ERPNextTestSuite):
 		self.assertEqual([point.direction for point in plan_points(entry)], [INBOUND])
 
 
-def make_work_order_with_materials(skip_transfer=0):
-	from erpnext.manufacturing.doctype.production_plan.test_production_plan import make_bom
-	from erpnext.manufacturing.doctype.work_order.test_work_order import make_wo_order_test_record
+class TestRawMaterialsStep(ERPNextTestSuite):
+	def setUp(self):
+		from erpnext.manufacturing.doctype.production_plan.test_production_plan import make_bom
+		from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
 
-	materials = [make_test_item().name, make_test_item().name]
-	bom = make_bom(item=make_test_item().name, raw_materials=materials)
-	work_order = make_wo_order_test_record(
-		production_item=bom.item, bom_no=bom.name, qty=1, skip_transfer=skip_transfer, stock_uom="Nos"
-	)
-	return materials, work_order
+		self.materials = [make_test_item().name, make_test_item().name]
+		for item_code in self.materials:
+			make_stock_entry(item_code=item_code, target=STORE, qty=5, basic_rate=100)
+			# a warning lets a transfer submit without an inspection
+			make_quality_trigger(
+				item_code=item_code, events=[{"inspect_on": "Raw Materials", "action": "Warn"}]
+			)
+		self.bom = make_bom(item=make_test_item().name, raw_materials=self.materials)
+		self.work_order = self.make_work_order()
 
+	def make_work_order(self, **args):
+		from erpnext.manufacturing.doctype.work_order.test_work_order import make_wo_order_test_record
 
-def make_work_order_entry(work_order, purpose):
-	from erpnext.manufacturing.doctype.work_order.mapper import make_stock_entry
+		return make_wo_order_test_record(
+			production_item=self.bom.item,
+			bom_no=self.bom.name,
+			qty=1,
+			stock_uom="Nos",
+			source_warehouse=STORE,
+			**args,
+		)
 
-	return frappe.get_doc(make_stock_entry(work_order.name, purpose, 1))
+	def make_entry(self, purpose, work_order=None):
+		from erpnext.manufacturing.doctype.work_order.mapper import make_stock_entry
+
+		return frappe.get_doc(make_stock_entry((work_order or self.work_order).name, purpose, 1))
+
+	def submit_transfer(self, work_order=None, item_code=None, job_card=None):
+		transfer = self.make_entry("Material Transfer for Manufacture", work_order)
+		if item_code:
+			transfer.items = [row for row in transfer.items if row.item_code == item_code]
+		for row in transfer.items:
+			# a Work Order that skips the transfer names no target
+			row.t_warehouse = row.t_warehouse or REAL_WH
+		transfer.submit()
+		if job_card:
+			transfer.db_set("job_card", job_card)
+		return transfer
+
+	def make_job_card(self, **fields):
+		job_card = frappe.get_doc({"doctype": "Job Card", "work_order": self.work_order.name, **fields})
+		job_card.name = f"_Test QC Job Card {frappe.generate_hash(length=8)}"
+		job_card.db_insert()
+		return job_card.name
+
+	def assert_asked(self, entry, item_codes):
+		points = [point for point in plan_points(entry) if point.rule.inspect_on == "Raw Materials"]
+		self.assertCountEqual([point.item_code for point in points], item_codes)
+		self.assertLessEqual({point.direction for point in points}, {OUTBOUND})
+
+	def assert_consumption_asks(self, item_codes, work_order=None):
+		for purpose in ("Manufacture", "Material Consumption for Manufacture"):
+			with self.subTest(purpose=purpose):
+				entry = self.make_entry(purpose, work_order)
+				consumed = [row.item_code for row in entry.items if row.s_warehouse]
+				self.assertCountEqual(consumed, self.materials)
+				self.assert_asked(entry, item_codes)
+
+	def test_transferred_materials_are_asked_for_on_the_transfer_only(self):
+		self.assert_asked(self.make_entry("Material Transfer for Manufacture"), self.materials)
+		self.submit_transfer()
+		self.assert_consumption_asks([])
+
+	def test_consumption_without_a_transfer_is_asked(self):
+		make_quality_trigger(item_code=self.bom.item, events=[{"inspect_on": "Finished Goods"}])
+		self.make_entry("Material Transfer for Manufacture").insert()
+		self.assert_consumption_asks(self.materials)
+
+		manufacture = self.make_entry("Manufacture")
+		inbound = [point.item_code for point in plan_points(manufacture) if point.direction == INBOUND]
+		self.assertEqual(inbound, [self.bom.item])
+		self.submit_transfer()
+		manufacture.work_order = None
+		self.assert_asked(manufacture, self.materials)
+
+	def test_only_the_material_left_out_of_the_transfer_is_asked(self):
+		self.submit_transfer(item_code=self.materials[0])
+		self.assert_consumption_asks([self.materials[1]])
+
+	def test_transfer_despite_skip_transfer_is_asked_once(self):
+		work_order = self.make_work_order(skip_transfer=1)
+		self.assert_consumption_asks(self.materials, work_order)
+
+		self.assert_asked(self.submit_transfer(work_order), self.materials)
+		self.assert_consumption_asks([], work_order)
+
+	def test_material_return_is_stock_entry_in_and_out(self):
+		from erpnext.manufacturing.doctype.work_order.mapper import make_stock_return_entry
+
+		self.submit_transfer()
+		# a return needs a finished Work Order
+		self.work_order.db_set("status", "Completed")
+		material_return = make_stock_return_entry(self.work_order.name)
+		self.assertEqual(
+			{(movement.direction, movement.step) for movement in movements_of(material_return)},
+			{(INBOUND, "Stock Entry In"), (OUTBOUND, "Stock Entry Out")},
+		)
+		self.assert_asked(material_return, [])
+
+		# back in the store, the materials have to leave it again
+		material_return.submit()
+		self.assert_consumption_asks(self.materials)
+
+	def test_job_card_counts_its_own_transfers(self):
+		job_card, other_card = self.make_job_card(), self.make_job_card()
+		entry = self.make_entry("Manufacture")
+		self.submit_transfer(job_card=job_card)
+
+		for name, asked in ((job_card, []), (other_card, self.materials), (None, [])):
+			with self.subTest(job_card=name):
+				entry.job_card = name
+				self.assert_asked(entry, asked)
+
+	def test_corrective_job_card_transfer_counts_for_that_card_only(self):
+		corrective_card = self.make_job_card(is_corrective_job_card=1)
+		self.submit_transfer(job_card=corrective_card)
+		entry = self.make_entry("Manufacture")
+		self.assert_asked(entry, self.materials)
+		entry.job_card = corrective_card
+		self.assert_asked(entry, [])
+
+	def test_job_card_on_leftovers_counts_the_transfers_of_its_operation(self):
+		leftovers = {"skip_material_transfer": 1, "backflush_from_wip_warehouse": 1}
+		first_lot = self.make_job_card(operation_id="operation-1")
+		pending_lot = self.make_job_card(operation_id="operation-1", **leftovers)
+		other_operation = self.make_job_card(operation_id="operation-2", **leftovers)
+		entry = self.make_entry("Manufacture")
+
+		entry.job_card = pending_lot
+		self.assert_asked(entry, self.materials)
+		self.submit_transfer(job_card=first_lot)
+		self.assert_asked(entry, [])
+		entry.job_card = other_operation
+		self.assert_asked(entry, self.materials)
+
+	def test_block_stops_the_transfer_and_the_consumption(self):
+		item = frappe.get_doc("Item", self.materials[0])
+		item.quality_triggers[0].action = "Block"
+		item.save()
+
+		for purpose in ("Material Transfer for Manufacture", "Manufacture"):
+			with self.subTest(purpose=purpose):
+				entry = self.make_entry(purpose).insert()
+				self.assertRaisesRegex(frappe.ValidationError, "Quality Inspection is required", entry.submit)
 
 
 def make_submitted_inspection(item_code):

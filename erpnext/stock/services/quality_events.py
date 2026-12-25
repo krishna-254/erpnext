@@ -8,8 +8,6 @@ decides which step a movement is."""
 
 from typing import NamedTuple
 
-import frappe
-
 from erpnext.stock.services.quality_warehouse import is_transit_warehouse
 
 INBOUND = "Inbound"
@@ -26,6 +24,7 @@ STOCK_ENTRY_OUT = "Stock Entry Out"
 
 STOCK_ENTRY_TYPE_STEPS = {STOCK_ENTRY_IN, STOCK_ENTRY_OUT}
 SUPPLIER_STEPS = {PURCHASE, GOODS_INWARD_NOTE}
+CONSUMPTION_PURPOSES = {"Manufacture", "Material Consumption for Manufacture"}
 QUARANTINE_STEPS = {PURCHASE, CUSTOMER_RETURN, FINISHED_GOODS, STOCK_ENTRY_IN}
 
 # The steps the rows of a Stock Entry can take. A purpose not listed moves stock both
@@ -85,44 +84,22 @@ def steps_of_purpose(purpose: str | None) -> tuple:
 
 
 def _stock_entry_in_step(doc):
-	purpose = _get_purpose(doc)
+	purpose = doc.get("purpose")
 	if purpose == "Quality Control Release":
 		return None
 	return FINISHED_GOODS if purpose == "Manufacture" else STOCK_ENTRY_IN
 
 
 def _stock_entry_out_step(doc):
-	purpose = _get_purpose(doc)
+	purpose = doc.get("purpose")
 	if purpose == "Quality Control Release":
 		return None
 	# a return takes unused material out of production, not out of the store
 	if purpose == "Material Transfer for Manufacture" and not doc.get("is_return"):
 		return RAW_MATERIALS
-	if purpose in ("Manufacture", "Material Consumption for Manufacture"):
-		return None if _consumes_transferred_materials(doc) else RAW_MATERIALS
+	if purpose in CONSUMPTION_PURPOSES:
+		return RAW_MATERIALS
 	return STOCK_ENTRY_OUT
-
-
-def _get_purpose(doc):
-	# a Stock Entry fills in a missing purpose only after it checks its inspections
-	if doc.get("purpose") or not doc.get("stock_entry_type"):
-		return doc.get("purpose")
-	return frappe.get_cached_value("Stock Entry Type", doc.stock_entry_type, "purpose")
-
-
-def _consumes_transferred_materials(doc):
-	"""Whether a transfer already took these materials out of the store, and was their inspection step."""
-	if not doc.get("work_order"):
-		return False
-	if frappe.get_cached_value("Work Order", doc.work_order, "skip_transfer"):
-		return False
-	if not doc.get("job_card"):
-		return True
-	job_card = frappe.get_cached_value(
-		"Job Card", doc.job_card, ["skip_material_transfer", "backflush_from_wip_warehouse"], as_dict=True
-	)
-	takes_from_store = job_card.skip_material_transfer and not job_card.backflush_from_wip_warehouse
-	return not takes_from_store
 
 
 def _reverse(role):
