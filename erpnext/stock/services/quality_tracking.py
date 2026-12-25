@@ -13,6 +13,9 @@ from erpnext.stock.serial_batch_identity import SerialBatchIdentity
 
 def get_items_doctype(doctype):
 	"""The child doctype of a document's items table."""
+	if doctype == "Job Card":
+		# its items are the materials; what gets inspected is the card itself
+		return doctype
 	return frappe.get_meta(doctype).get_field("items").options
 
 
@@ -37,7 +40,14 @@ def get_row_doctype(doctype, name, row_name):
 
 def get_stock_rows(doc):
 	"""A document's item rows and its bundle components."""
+	if doc.doctype == "Job Card":
+		return [doc.get_inspection_row()]
 	return [*(doc.get("items") or []), *(doc.get("packed_items") or [])]
+
+
+def name_row(row, message):
+	"""Put the row number before the message. A Job Card is its own row and has none."""
+	return _("Row #{0}: {1}").format(row.idx, message) if row.get("idx") else message
 
 
 def get_row_stock_qty(row):
@@ -48,6 +58,8 @@ def get_row_stock_qty(row):
 def get_reference_row_tracking(child_doctype, row_name):
 	"""The tracking values of a referenced child row, tolerant of doctypes
 	without tracking columns (a Goods Inward Note row has none)."""
+	if child_doctype == "Job Card":
+		return frappe.get_doc("Job Card", row_name).get_inspection_row()
 	meta = frappe.get_meta(child_doctype)
 	fields = [
 		field for field in ("serial_no", "batch_no", "serial_and_batch_bundle") if meta.has_field(field)
@@ -169,14 +181,9 @@ def validate_inspected_serial_consistency(doc, method=None):
 
 		# inward documents materialise serials/bundles during submission via
 		# direct writes — the in-memory row may be stale, the database is not
-		db_row = frappe.db.get_value(
-			row.doctype,
-			row.name,
-			["item_code", "serial_no", "serial_and_batch_bundle", "batch_no"],
-			as_dict=True,
-		)
-		row_serials = get_row_serial_numbers(row) or (get_row_serial_numbers(db_row) if db_row else set())
-		row_batches = get_row_batch_nos(row) or (get_row_batch_nos(db_row) if db_row else set())
+		db_row = get_reference_row_tracking(row.doctype, row.name)
+		row_serials = get_row_serial_numbers(row) or get_row_serial_numbers(db_row)
+		row_batches = get_row_batch_nos(row) or get_row_batch_nos(db_row)
 
 		for inspection in inspections:
 			link = frappe.utils.get_link_to_form("Quality Inspection", inspection.name)
@@ -185,37 +192,45 @@ def validate_inspected_serial_consistency(doc, method=None):
 				missing = sampled - row_serials
 				if missing:
 					frappe.throw(
-						_(
-							"Row #{0}: Quality Inspection {1} sampled serial number(s) {2}, which this "
-							"row does not carry. Cancel {1} and inspect the stock actually moving."
-						).format(row.idx, link, frappe.bold(", ".join(sorted(missing)))),
+						name_row(
+							row,
+							_(
+								"Quality Inspection {0} sampled serial number(s) {1}, which this row does "
+								"not carry. Cancel {0} and inspect the stock actually moving."
+							).format(link, frappe.bold(", ".join(sorted(missing)))),
+						),
 						title=_("Inspected Serials Mismatch"),
 					)
 
 			if inspection.batch_no and row_batches and inspection.batch_no not in row_batches:
 				frappe.throw(
-					_(
-						"Row #{0}: Quality Inspection {1} covers batch {2}, which this row does not "
-						"carry. Cancel {1} and inspect the stock actually moving."
-					).format(row.idx, link, get_link_to_form("Batch", inspection.batch_no)),
+					name_row(
+						row,
+						_(
+							"Quality Inspection {0} covers batch {1}, which this row does not carry. "
+							"Cancel {0} and inspect the stock actually moving."
+						).format(link, get_link_to_form("Batch", inspection.batch_no)),
+					),
 					title=_("Inspected Batch Mismatch"),
 				)
 
 			if inspection.batch_no and inspection.batch_no in row_batches:
-				batch_qty = get_row_batch_qty(row, inspection.batch_no) or (
-					get_row_batch_qty(db_row, inspection.batch_no) if db_row else 0
+				batch_qty = get_row_batch_qty(row, inspection.batch_no) or get_row_batch_qty(
+					db_row, inspection.batch_no
 				)
 				if batch_qty and flt(inspection.sample_size) > batch_qty:
 					frappe.throw(
-						_(
-							"Row #{0}: Quality Inspection {1} samples {2} unit(s) of batch {3}, but "
-							"this row carries only {4}."
-						).format(
-							row.idx,
-							link,
-							flt(inspection.sample_size),
-							get_link_to_form("Batch", inspection.batch_no),
-							batch_qty,
+						name_row(
+							row,
+							_(
+								"Quality Inspection {0} samples {1} unit(s) of batch {2}, but this row "
+								"carries only {3}."
+							).format(
+								link,
+								flt(inspection.sample_size),
+								get_link_to_form("Batch", inspection.batch_no),
+								batch_qty,
+							),
 						),
 						title=_("Sample Larger Than Batch"),
 					)
@@ -311,14 +326,13 @@ def row_inspections(doc, row):
 	"""Every submitted inspection bound to this document row."""
 	if not row.get("name"):
 		return []
+	filters = {"reference_type": doc.doctype, "reference_name": doc.name, "docstatus": 1}
+	if doc.doctype != "Job Card":
+		# an inspection from an older version names the Job Card but no row
+		filters["child_row_reference"] = row.name
 	return frappe.get_all(
 		"Quality Inspection",
-		filters={
-			"reference_type": doc.doctype,
-			"reference_name": doc.name,
-			"child_row_reference": row.name,
-			"docstatus": 1,
-		},
+		filters=filters,
 		fields=["name", "serial_no", "batch_no", "sample_size"],
 	)
 

@@ -1,13 +1,18 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: GNU General Public License v3. See license.txt
 
-"""Enforce Block and Warn inspection points when a stock document is saved or submitted."""
+"""Enforce Block and Warn inspection points when a stock document or Job Card is saved or submitted."""
 
 import frappe
 from frappe import _
 from frappe.utils import flt
 
-from erpnext.stock.services.quality_tracking import get_row_batch_nos, get_stock_rows, row_inspections
+from erpnext.stock.services.quality_tracking import (
+	get_row_batch_nos,
+	get_stock_rows,
+	name_row,
+	row_inspections,
+)
 
 
 def validate_inspection_references(doc):
@@ -30,20 +35,26 @@ def validate_inspection_references(doc):
 			continue
 		if (inspection.reference_type, inspection.reference_name) != (doc.doctype, doc.name):
 			frappe.throw(
-				_(
-					"Row #{0}: Please select a valid Quality Inspection with Reference Type {1} and Reference Name {2}."
-				).format(row.idx, frappe.bold(doc.doctype), frappe.bold(doc.name))
+				name_row(
+					row,
+					_(
+						"Please select a valid Quality Inspection with Reference Type {0} and Reference Name {1}."
+					).format(frappe.bold(_(doc.doctype)), frappe.bold(doc.name)),
+				)
 			)
 		if inspection.item_code != row.item_code:
 			frappe.throw(
-				_("Row #{0}: Please select a valid Quality Inspection with Item Code {1}.").format(
-					row.idx, frappe.bold(row.item_code)
+				name_row(
+					row,
+					_("Please select a valid Quality Inspection with Item Code {0}.").format(
+						frappe.bold(row.item_code)
+					),
 				)
 			)
 
 
 def enforce_inspection_points(doc, plan):
-	"""Enforce Block / Warn inspection points on a stock transaction.
+	"""Enforce Block / Warn inspection points on a document.
 
 	Quarantine is handled by warehouse routing and does not gate the document
 	here. Block stops submission when the row's Quality Inspection is missing,
@@ -60,8 +71,11 @@ def enforce_inspection_points(doc, plan):
 
 		if not qi:
 			if block:
-				msg = _("Row #{0}: Quality Inspection is required for Item {1}.").format(
-					row.idx, get_link_to_form("Item", row.get("item_code"))
+				msg = name_row(
+					row,
+					_("Quality Inspection is required for Item {0}.").format(
+						get_link_to_form("Item", row.get("item_code"))
+					),
 				)
 				if submitting:
 					frappe.throw(msg, title=_("Inspection Required"))
@@ -70,8 +84,11 @@ def enforce_inspection_points(doc, plan):
 			else:
 				# Warn never demands — it nudges
 				frappe.msgprint(
-					_("Row #{0}: Quality Inspection not created for Item {1}.").format(
-						row.idx, get_link_to_form("Item", row.get("item_code"))
+					name_row(
+						row,
+						_("Quality Inspection not created for Item {0}.").format(
+							get_link_to_form("Item", row.get("item_code"))
+						),
 					),
 					indicator="orange",
 					alert=True,
@@ -85,14 +102,12 @@ def enforce_inspection_points(doc, plan):
 		link = get_link_to_form("Quality Inspection", qi)
 		msg = None
 		if not info or info.docstatus != 1:
-			msg = _("Row #{0}: Quality Inspection {1} is not submitted.").format(row.idx, link)
+			msg = _("Quality Inspection {0} is not submitted.").format(link)
 		elif info.status == "Rejected" and not _row_honours_rejection(row):
-			msg = _(
-				"Row #{0}: Quality Inspection {1} was rejected. Receive the goods as Rejected "
-				"Quantity only (Apply → Inspection Outcome), or remove the row."
-			).format(row.idx, link)
+			msg = _rejection_message(doc, link)
 
 		if msg:
+			msg = name_row(row, msg)
 			if block:
 				frappe.throw(msg, title=_("Quality Inspection"))
 			else:
@@ -101,6 +116,18 @@ def enforce_inspection_points(doc, plan):
 
 		if block:
 			_validate_identity_covered(doc, row)
+
+
+def _rejection_message(doc, link):
+	if doc.doctype == "Job Card":
+		return _(
+			"Quality Inspection {0} was rejected. Correct the work, then clear the link to this "
+			"inspection and make a new one."
+		).format(link)
+	return _(
+		"Quality Inspection {0} was rejected. Receive the goods as Rejected Quantity only "
+		"(Apply → Inspection Outcome), or remove the row."
+	).format(link)
 
 
 def _row_honours_rejection(row):
@@ -133,23 +160,26 @@ def _validate_identity_covered(doc, row):
 	for inspection in row_inspections(doc, row):
 		if not inspection.batch_no:
 			frappe.throw(
-				_(
-					"Row #{0}: Quality Inspection {1} names no batch, but this row moves batched "
-					"stock — the verdict cannot say which batch it judged. Cancel {1} and "
-					"inspect each batch by name."
-				).format(row.idx, get_link_to_form("Quality Inspection", inspection.name)),
+				name_row(
+					row,
+					_(
+						"Quality Inspection {0} names no batch, but this row moves batched stock — "
+						"the verdict cannot say which batch it judged. Cancel {0} and inspect each "
+						"batch by name."
+					).format(get_link_to_form("Quality Inspection", inspection.name)),
+				),
 				title=_("Verdict Names No Batch"),
 			)
 		covered.add(inspection.batch_no)
 	missing = sorted(row_batches - covered)
 	if missing:
 		frappe.throw(
-			_(
-				"Row #{0}: batch(es) {1} carry no verdict — every batch moving must be covered "
-				"by a submitted Quality Inspection naming it."
-			).format(
-				row.idx,
-				", ".join(get_link_to_form("Batch", batch) for batch in missing),
+			name_row(
+				row,
+				_(
+					"Batch(es) {0} carry no verdict — every batch moving must be covered by a "
+					"submitted Quality Inspection naming it."
+				).format(", ".join(get_link_to_form("Batch", batch) for batch in missing)),
 			),
 			title=_("Batches Not Inspected"),
 		)

@@ -32,6 +32,14 @@ frappe.ui.form.on("Job Card", {
 			filters: { status: ["not in", ["Cancelled", "Closed", "Stopped"]] },
 		}));
 
+		frm.set_query("quality_inspection", () => ({
+			filters: {
+				docstatus: ["<", 2],
+				reference_type: frm.doc.doctype,
+				reference_name: frm.doc.name,
+			},
+		}));
+
 		frm.events.set_company_filters(frm, "target_warehouse");
 		frm.events.set_company_filters(frm, "source_warehouse");
 		frm.events.set_company_filters(frm, "wip_warehouse");
@@ -248,6 +256,8 @@ frappe.ui.form.on("Job Card", {
 				}
 			});
 		}
+
+		frm.trigger("setup_quality_inspection");
 
 		const sbb_field = frm.get_docfield("serial_and_batch_bundle");
 		if (sbb_field) {
@@ -660,6 +670,38 @@ frappe.ui.form.on("Job Card", {
 				frm.reload_doc();
 			},
 		});
+	},
+
+	setup_quality_inspection(frm) {
+		frm.get_docfield("quality_inspection").get_route_options_for_new_doc = () => ({
+			reference_type: frm.doc.doctype,
+			reference_name: frm.doc.name,
+			item_code: frm.doc.finished_good || frm.doc.production_item,
+		});
+		if (
+			frm.is_new() ||
+			frm.doc.docstatus !== 0 ||
+			frm.doc.quality_inspection ||
+			!frappe.model.can_create("Quality Inspection")
+		) {
+			return;
+		}
+
+		frm.add_custom_button(
+			__("Quality Inspection"),
+			() => frm.trigger("make_quality_inspection"),
+			__("Create")
+		);
+	},
+
+	async make_quality_inspection(frm) {
+		if (frm.is_dirty()) await frm.save();
+		const { message } = await frm.call({
+			method: "make_quality_inspection",
+			doc: frm.doc,
+			freeze: true,
+		});
+		if (message) frappe.set_route("Form", "Quality Inspection", message);
 	},
 
 	setup_corrective_job_card(frm) {

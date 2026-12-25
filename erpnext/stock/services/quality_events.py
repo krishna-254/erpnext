@@ -1,7 +1,9 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: GNU General Public License v3. See license.txt
 
-"""The stock movements of a document, and the inspection step each one belongs to.
+"""The movements of a document, and the inspection step each one belongs to.
+
+A Job Card moves no stock: completing it counts as its one movement.
 
 A Quality Trigger row names one step in Inspect On. This is the one place that
 decides which step a movement is."""
@@ -12,6 +14,7 @@ from erpnext.stock.services.quality_warehouse import is_transit_warehouse
 
 INBOUND = "Inbound"
 OUTBOUND = "Outbound"
+IN_PROCESS = "In Process"
 
 PURCHASE = "Purchase"
 GOODS_INWARD_NOTE = "Goods Inward Note"
@@ -19,6 +22,7 @@ DELIVERY = "Delivery"
 CUSTOMER_RETURN = "Customer Return"
 FINISHED_GOODS = "Finished Goods"
 RAW_MATERIALS = "Raw Materials"
+OPERATION = "Operation"
 STOCK_ENTRY_IN = "Stock Entry In"
 STOCK_ENTRY_OUT = "Stock Entry Out"
 
@@ -55,7 +59,7 @@ class Movement(NamedTuple):
 
 
 def movements_of(doc):
-	"""Yield a Movement for each way a row of the document moves stock.
+	"""Yield a Movement for each way a row of the document moves stock, or for the completion of a Job Card.
 
 	Sales/Purchase Invoices only move stock when update_stock is set. A return
 	reverses the stock direction: a sales (Delivery Note / Sales Invoice) return
@@ -76,6 +80,9 @@ def get_step(doc, direction: str) -> str | None:
 		return CUSTOMER_RETURN if inbound else DELIVERY
 	if doc.doctype == "Stock Entry":
 		return _stock_entry_in_step(doc) if inbound else _stock_entry_out_step(doc)
+	if doc.doctype == "Job Card":
+		# a subcontracted card is submitted before the supplier starts: its receipt is a Purchase
+		return None if doc.get("is_subcontracted") else OPERATION
 	return None
 
 
@@ -117,6 +124,10 @@ def _directional_movements(doc):
 		# custody, not stock: the goods are inbound but sit in no warehouse yet
 		for row in doc.get("items") or []:
 			yield row, INBOUND, None
+		return
+
+	if doctype == "Job Card":
+		yield doc.get_inspection_row(), IN_PROCESS, None
 		return
 
 	if doctype in ("Purchase Receipt", "Subcontracting Receipt"):

@@ -18,7 +18,7 @@ from erpnext.stock.doctype.quality_inspection.unit_readings import UnitReadingsM
 from erpnext.stock.doctype.quality_inspection_template.quality_inspection_template import (
 	get_template_details,
 )
-from erpnext.stock.services.quality_events import INBOUND, OUTBOUND
+from erpnext.stock.services.quality_events import IN_PROCESS, INBOUND, OUTBOUND
 from erpnext.stock.services.quality_scope import RULE_FIELDS
 from erpnext.stock.services.quality_tracking import (
 	get_reference_row_tracking,
@@ -26,7 +26,7 @@ from erpnext.stock.services.quality_tracking import (
 	get_row_doctypes,
 )
 
-INSPECTION_TYPES = {INBOUND: "Incoming", OUTBOUND: "Outgoing"}
+INSPECTION_TYPES = {INBOUND: "Incoming", OUTBOUND: "Outgoing", IN_PROCESS: "In Process"}
 
 
 class QualityInspection(UnitReadingsMixin, Document):
@@ -52,7 +52,7 @@ class QualityInspection(UnitReadingsMixin, Document):
 		description: DF.SmallText | None
 		inspected_by: DF.Link
 		inspection_basis: DF.Literal["", "Sample", "Each Quantity"]
-		inspection_type: DF.Literal["", "Incoming", "Outgoing"]
+		inspection_type: DF.Literal["", "Incoming", "Outgoing", "In Process"]
 		item_code: DF.Link
 		item_name: DF.Data | None
 		serial_no: DF.SmallText | None
@@ -72,6 +72,7 @@ class QualityInspection(UnitReadingsMixin, Document):
 			"Delivery Note",
 			"Sales Invoice",
 			"Stock Entry",
+			"Job Card",
 			"Quality Control Lot",
 		]
 		remarks: DF.Text | None
@@ -278,8 +279,7 @@ class QualityInspection(UnitReadingsMixin, Document):
 				)
 			return
 
-		filters = {"parent": self.reference_name, "item_code": self.item_code, "docstatus": ("<", 2)}
-		if not any(frappe.db.exists(doctype, filters) for doctype in get_row_doctypes(self.reference_type)):
+		if not self.is_item_on_reference():
 			frappe.throw(
 				_("Item {0} is not on {1} {2}.").format(
 					get_link_to_form("Item", self.item_code),
@@ -289,8 +289,15 @@ class QualityInspection(UnitReadingsMixin, Document):
 				title=_("Item Not On Reference"),
 			)
 
+	def is_item_on_reference(self):
+		if self.reference_type == "Job Card":
+			return frappe.get_doc("Job Card", self.reference_name).produced_item == self.item_code
+
+		filters = {"parent": self.reference_name, "item_code": self.item_code, "docstatus": ("<", 2)}
+		return any(frappe.db.exists(doctype, filters) for doctype in get_row_doctypes(self.reference_type))
+
 	def get_child_row_doctype(self):
-		"""The child doctype holding the referenced row: an item row, or a bundle component."""
+		"""The doctype holding the referenced row: an item row, a bundle component, or a Job Card itself."""
 		return get_row_doctype(self.reference_type, self.reference_name, self.child_row_reference)
 
 	def get_reference_row(self):
@@ -298,6 +305,10 @@ class QualityInspection(UnitReadingsMixin, Document):
 		return get_reference_row_tracking(self.get_child_row_doctype(), self.child_row_reference)
 
 	def set_child_row_reference(self):
+		if self.reference_type == "Job Card":
+			# a Job Card makes one item, so it is its own row
+			self.child_row_reference = self.reference_name
+
 		if self.child_row_reference:
 			return
 
@@ -413,8 +424,8 @@ class QualityInspection(UnitReadingsMixin, Document):
 		is no point to answer, so the basis is Sample and no rule is recorded.
 		The template is proposed once, on a new inspection without readings of its own.
 
-		The type follows the inspected stock: Incoming for a lot, else the way the
-		row moves. Without a direction a given type stays, a blank one is Outgoing.
+		The type follows the inspected stock: Incoming for a lot, In Process for a
+		Job Card, else the way the row moves. Without a direction a given type stays, a blank one is Outgoing.
 		"""
 		from erpnext.stock.services.inspection_plan import get_row_inspection_source
 
@@ -764,6 +775,8 @@ class QualityInspection(UnitReadingsMixin, Document):
 				custody = get_custody_split([self.child_row_reference], exclude_inspection=self.name)
 				row = custody.get(self.child_row_reference)
 				return row.undecided_in_custody if row else None
+			if self.reference_type == "Job Card":
+				return self.get_reference_row().qty
 			# returns carry negative quantities; inspection thinks in physical units
 			return abs(
 				flt(frappe.db.get_value(self.get_child_row_doctype(), self.child_row_reference, "qty"))
@@ -847,12 +860,13 @@ class QualityInspection(UnitReadingsMixin, Document):
 		doctype = self.get_child_row_doctype()
 		if self.reference_name:
 			child_doc = frappe.qb.DocType(doctype)
-
-			query = (
-				frappe.qb.update(child_doc)
-				.set(child_doc.quality_inspection, quality_inspection)
-				.where((child_doc.parent == self.reference_name) & (child_doc.item_code == self.item_code))
-			)
+			query = frappe.qb.update(child_doc).set(child_doc.quality_inspection, quality_inspection)
+			if self.reference_type == "Job Card":
+				query = query.where(child_doc.name == self.reference_name)
+			else:
+				query = query.where(
+					(child_doc.parent == self.reference_name) & (child_doc.item_code == self.item_code)
+				)
 
 			# an unbound inspection falls back to the typed batch to find its
 			# row — a bound one is already pinned, and bundle rows type none
@@ -1060,6 +1074,11 @@ def item_query(doctype: Any, txt: str | None, searchfield: Any, start: int, page
 		item_code = frappe.get_value("Quality Control Lot", filters.get("reference_name"), "item_code")
 		if not item_code:
 			return []
+		return ((item_code, frappe.get_cached_value("Item", item_code, "item_name")),)
+	elif reference_doctype == "Job Card":
+		if not frappe.has_permission("Job Card", "read", reference_name):
+			return []
+		item_code = frappe.get_doc("Job Card", reference_name).produced_item
 		return ((item_code, frappe.get_cached_value("Item", item_code, "item_name")),)
 	else:
 		# every item on the reference document is inspectable — already-linked

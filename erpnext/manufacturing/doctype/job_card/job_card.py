@@ -23,6 +23,7 @@ from frappe.utils import (
 	time_diff_in_hours,
 )
 
+from erpnext.controllers.stock_controller import check_item_quality_inspection, make_quality_inspections
 from erpnext.manufacturing.doctype.bom.bom import (
 	add_additional_cost,
 	get_backflush_based_on,
@@ -36,6 +37,12 @@ from erpnext.manufacturing.doctype.production_plan.services.work_order_quantitie
 )
 from erpnext.manufacturing.doctype.work_order.mapper import get_operation_qty, get_upstream_process_loss
 from erpnext.manufacturing.doctype.workstation_type.workstation_type import get_workstations
+from erpnext.stock.services.inspection_plan import make_inspection_plan
+from erpnext.stock.services.quality_enforcement import (
+	enforce_inspection_points,
+	validate_inspection_references,
+)
+from erpnext.stock.services.quality_tracking import validate_inspected_serial_consistency
 from erpnext.subcontracting.doctype.subcontracting_bom.subcontracting_bom import (
 	get_subcontracting_boms_for_finished_goods,
 )
@@ -116,6 +123,7 @@ class JobCard(Document):
 		process_loss_qty: DF.Float
 		production_item: DF.Link | None
 		project: DF.Link | None
+		quality_inspection: DF.Link | None
 		remarks: DF.SmallText | None
 		requested_qty: DF.Float
 		scheduled_time_logs: DF.Table[JobCardScheduledTime]
@@ -209,6 +217,40 @@ class JobCard(Document):
 		if self.docstatus == 1:
 			self.validate_input_from_previous_operations()
 			self.validate_semi_finished_goods()
+		self.validate_inspection()
+
+	def validate_inspection(self):
+		validate_inspection_references(self)
+		# with nothing made yet, or everything lost, there is nothing to inspect
+		if flt(self.total_completed_qty):
+			enforce_inspection_points(self, make_inspection_plan(self))
+		validate_inspected_serial_consistency(self)
+
+	def get_inspection_row(self):
+		"""The Job Card as the one row a quality inspection reads: the item it makes."""
+		row = frappe._dict(
+			doctype=self.doctype,
+			name=self.name,
+			item_code=self.produced_item,
+			qty=flt(self.total_completed_qty) or flt(self.for_quantity),
+			quality_inspection=self.quality_inspection,
+		)
+		if self.produced_item == self.production_item:
+			# the serials and batch are the Final Product's, also on the card of a semi-finished good
+			row.update(
+				serial_no=self.serial_no,
+				batch_no=self.batch_no,
+				serial_and_batch_bundle=self.serial_and_batch_bundle,
+			)
+		return row
+
+	@frappe.whitelist()
+	def make_quality_inspection(self):
+		[item] = check_item_quality_inspection(
+			self.doctype, self.docstatus, [self.get_inspection_row()], self.name
+		)
+		item["sample_size"] = item.get("sample_quantity")
+		return make_quality_inspections(self.company, self.doctype, self.name, [item])[0]
 
 	def validate_pending_qty(self):
 		precision = self.precision("total_completed_qty")
@@ -1189,6 +1231,7 @@ class JobCard(Document):
 			self.set_manufactured_qty()
 
 	def on_cancel(self):
+		self.ignore_linked_doctypes = ("Quality Inspection",)
 		self.validate_later_operations()
 		self.update_work_order()
 		self.set_transferred_qty()
