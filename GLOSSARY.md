@@ -236,8 +236,12 @@ An order where we are the subcontractor: a **Customer** sends raw materials and 
 ## Quality
 
 **Quality Trigger**:
-A row of the Quality Triggers table on an **Item** or an Item Group. It says which movements of the item, or of every item in the group, need a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root.
+A row of the Quality Triggers table on an **Item** or an Item Group. It names the **Inspection Step** at which the item, or every item in the group, needs a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root.
 _Avoid_: Inspection rule
+
+**Inspection Step**:
+The business step a stock movement belongs to, chosen in Inspect On: Purchase, Goods Inward Note, Delivery, Customer Return, Finished Goods, Raw Materials, Stock Entry In or Stock Entry Out. One movement belongs to one step or to none.
+_Avoid_: Document and direction, inspection event
 
 **Quality Control Warehouse**:
 A **Warehouse** that holds quarantined stock until an inspection releases it or returns it. Its stock cannot be used.
