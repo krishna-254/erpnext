@@ -16,6 +16,7 @@ from frappe.utils.nestedset import NestedSet
 from pypika.terms import ExistsCriterion
 
 from erpnext.stock import get_warehouse_account, get_warehouse_account_map
+from erpnext.stock.services.quality_warehouse import SPECIAL_WAREHOUSE_TYPES
 
 
 class Warehouse(NestedSet):
@@ -92,7 +93,7 @@ class Warehouse(NestedSet):
 		if not self.quality_warehouse:
 			return
 
-		if self.warehouse_type in ("Quality", "Rejected", "Transit"):
+		if self.warehouse_type in SPECIAL_WAREHOUSE_TYPES:
 			# a special-type warehouse is never a quarantine source itself; a
 			# lingering target would invisibly route receipts into quarantine
 			self.quality_warehouse = None

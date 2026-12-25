@@ -5,6 +5,7 @@
 
 import frappe
 
+from erpnext.stock.services.quality_warehouse import create_quality_warehouse
 from erpnext.tests.utils import ERPNextTestSuite
 
 
@@ -55,3 +56,34 @@ class TestQualityWarehouseConfiguration(ERPNextTestSuite):
 		# routing on submit moves stock into it after the company checks have run
 		store.quality_warehouse = other_company_qc
 		self.assertRaisesRegex(frappe.ValidationError, "belongs to", store.save)
+
+	def test_create_quality_warehouse_for_a_store(self):
+		ensure_quality_warehouse_type()
+		store = make_warehouse("_Test QW Create Store")
+		frappe.db.set_value(
+			"Warehouse",
+			store,
+			{"parent_warehouse": "_Test Warehouse Group - _TC", "account": "Stock In Hand - _TC"},
+		)
+
+		name = create_quality_warehouse(store, "_Test QW Created")
+
+		store = frappe.get_doc("Warehouse", store)
+		created = frappe.get_doc("Warehouse", name)
+		self.assertEqual(store.quality_warehouse, name)
+		self.assertEqual(created.warehouse_type, "Quality")
+		for field in ("company", "parent_warehouse", "account"):
+			self.assertEqual(created.get(field), store.get(field))
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "already has", create_quality_warehouse, store.name, "_Test QW Second"
+		)
+		self.assertRaisesRegex(
+			frappe.ValidationError, "Select a store", create_quality_warehouse, name, "_Test QW Nested"
+		)
+
+	def test_create_quality_warehouse_needs_write_on_the_store(self):
+		store = make_warehouse("_Test QW Read Only Store")
+		frappe.get_doc("User", "test@example.com").add_roles("Stock User")
+		with self.set_user("test@example.com"):
+			self.assertRaises(frappe.PermissionError, create_quality_warehouse, store, "_Test QW Not Allowed")

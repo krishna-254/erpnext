@@ -4,10 +4,13 @@
 """Helpers for the Quality Control warehouse that holds stock quarantined for inspection."""
 
 import frappe
+from frappe import _
+from frappe.utils import get_link_to_form
 
 QUALITY_WAREHOUSE_TYPE = "Quality"
 REJECTED_WAREHOUSE_TYPE = "Rejected"
 TRANSIT_WAREHOUSE_TYPE = "Transit"
+SPECIAL_WAREHOUSE_TYPES = (QUALITY_WAREHOUSE_TYPE, REJECTED_WAREHOUSE_TYPE, TRANSIT_WAREHOUSE_TYPE)
 
 
 def is_quality_warehouse(warehouse: str | None) -> bool:
@@ -38,6 +41,47 @@ def get_quality_warehouse(warehouse: str | None) -> str | None:
 	return frappe.get_cached_value("Warehouse", warehouse, "quality_warehouse")
 
 
+@frappe.whitelist(methods=["POST"])
+def create_quality_warehouse(store: str, warehouse_name: str) -> str:
+	"""Create a Quality Control Warehouse beside the store and set it on the store."""
+	store_doc = frappe.get_doc("Warehouse", store)
+	store_doc.check_permission("write")
+	validate_quarantine_source(store_doc)
+
+	quality_warehouse = frappe.get_doc(
+		{
+			"doctype": "Warehouse",
+			"warehouse_name": warehouse_name,
+			"warehouse_type": QUALITY_WAREHOUSE_TYPE,
+			"company": store_doc.company,
+			"parent_warehouse": store_doc.parent_warehouse,
+			# the same account, so quarantined stock keeps its place in the books
+			"account": store_doc.account,
+		}
+	).insert()
+
+	store_doc.quality_warehouse = quality_warehouse.name
+	store_doc.save()
+	return quality_warehouse.name
+
+
+def validate_quarantine_source(warehouse):
+	if warehouse.quality_warehouse:
+		frappe.throw(
+			_("{0} already has the Quality Control Warehouse {1}.").format(
+				get_link_to_form("Warehouse", warehouse.name),
+				get_link_to_form("Warehouse", warehouse.quality_warehouse),
+			)
+		)
+	if warehouse.is_group or warehouse.warehouse_type in SPECIAL_WAREHOUSE_TYPES:
+		frappe.throw(
+			_(
+				"{0} cannot have a Quality Control Warehouse. Select a store: not a group, and not a "
+				"Quality, Rejected or Transit warehouse."
+			).format(get_link_to_form("Warehouse", warehouse.name))
+		)
+
+
 def validate_quality_warehouse_exit(sle):
 	"""Block consuming stock out of a Quality Control warehouse.
 
@@ -50,7 +94,6 @@ def validate_quality_warehouse_exit(sle):
 	Called for every new Stock Ledger Entry, so it covers every voucher type
 	uniformly without per-doctype checks.
 	"""
-	from frappe import _
 	from frappe.utils import flt
 
 	if sle.get("is_cancelled") or flt(sle.get("actual_qty")) >= 0:
