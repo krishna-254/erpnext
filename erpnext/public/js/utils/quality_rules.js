@@ -38,12 +38,28 @@ function setup_quality_trigger_queries(frm) {
 	frm.set_query("supplier", "quality_triggers", () => ({ filters: { disabled: 0 } }));
 }
 
-frappe.ui.form.on("Item", { setup: setup_quality_trigger_queries });
-frappe.ui.form.on("Item Group", { setup: setup_quality_trigger_queries });
+// The server refuses Quarantine on the other steps.
+function limit_quality_trigger_actions(frm, row) {
+	const { options } = frappe.meta.get_docfield(row.doctype, "action");
+	const can_quarantine = !row.inspect_on || QUARANTINE_STEPS.includes(row.inspect_on);
+	const allowed = options.split("\n").filter((action) => can_quarantine || action !== "Quarantine");
+	frm.set_df_property("quality_triggers", "options", allowed.join("\n"), frm.doc.name, "action", row.name);
+}
+
+function limit_all_quality_trigger_actions(frm) {
+	(frm.doc.quality_triggers || []).forEach((row) => limit_quality_trigger_actions(frm, row));
+}
+
+const QUALITY_TRIGGER_PARENT_EVENTS = {
+	setup: setup_quality_trigger_queries,
+	refresh: limit_all_quality_trigger_actions,
+};
+frappe.ui.form.on("Item", QUALITY_TRIGGER_PARENT_EVENTS);
+frappe.ui.form.on("Item Group", QUALITY_TRIGGER_PARENT_EVENTS);
 
 frappe.ui.form.on("Item Quality Trigger", {
 	// drop what the new step hides, or the server refuses a value the user cannot see
-	inspect_on(frm, cdt, cdn) {
+	async inspect_on(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		const updates = { stock_entry_type: null };
 		if (!SUPPLIER_STEPS.includes(row.inspect_on)) updates.supplier = null;
@@ -51,6 +67,11 @@ frappe.ui.form.on("Item Quality Trigger", {
 		if (row.action === "Quarantine" && !QUARANTINE_STEPS.includes(row.inspect_on)) {
 			updates.action = "Block";
 		}
-		return frappe.model.set_value(cdt, cdn, updates);
+		await frappe.model.set_value(cdt, cdn, updates);
+		limit_quality_trigger_actions(frm, row);
+	},
+	// a duplicated row comes with its step
+	quality_triggers_add(frm, cdt, cdn) {
+		limit_quality_trigger_actions(frm, locals[cdt][cdn]);
 	},
 });
