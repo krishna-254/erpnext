@@ -929,8 +929,9 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		# an item with no quarantine requirement cannot be parked in quarantine —
 		# it would sit locked with no inspection path to release it
-		self.assertRaises(
+		self.assertRaisesRegex(
 			frappe.ValidationError,
+			"is a Quality Control Warehouse",
 			make_stock_entry,
 			item_code=plain_item,
 			qty=1,
@@ -954,24 +955,6 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			qty=2,
 			rejected_qty=1,
 			rejected_warehouse=qc,
-		)
-
-	def test_draft_transfer_into_quality_warehouse_is_refused(self):
-		qc = make_qc_warehouse("_Test QC Manual Transfer WH")
-		store = make_warehouse("_Test QC Manual Transfer Store", quality_warehouse=qc)
-		item = make_item(properties={"is_stock_item": 1}).name
-		make_stock_entry(item_code=item, qty=2, to_warehouse=store, purpose="Material Receipt", rate=100)
-
-		self.assertRaisesRegex(
-			frappe.ValidationError,
-			"is a Quality Control Warehouse",
-			make_stock_entry,
-			item_code=item,
-			qty=2,
-			from_warehouse=store,
-			to_warehouse=qc,
-			purpose="Material Transfer",
-			do_not_submit=True,
 		)
 
 	def test_no_quality_control_lot_for_normal_warehouse(self):

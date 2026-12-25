@@ -16,7 +16,6 @@ def validate_quality_rules(doc):
 
 class QualityRuleValidator:
 	def __init__(self, doc):
-		self.doc = doc
 		self.triggers = doc.get("quality_triggers") or []
 
 	def validate(self):
