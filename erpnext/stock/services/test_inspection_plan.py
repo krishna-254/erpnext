@@ -13,8 +13,12 @@ from erpnext.stock.doctype.item_quality_trigger.test_item_quality_trigger import
 	make_stock_entry_type,
 )
 from erpnext.stock.services.inspection_plan import make_inspection_plan
-from erpnext.stock.services.quality_enforcement import enforce_inspection_points
+from erpnext.stock.services.quality_enforcement import (
+	enforce_inspection_points,
+	validate_inspection_references,
+)
 from erpnext.stock.services.quality_events import INBOUND, OUTBOUND, movements_of
+from erpnext.stock.services.quality_tracking import row_inspections
 from erpnext.stock.services.test_quality_warehouse import make_warehouse
 from erpnext.tests.utils import ERPNextTestSuite
 
@@ -713,8 +717,8 @@ class TestOperationStep(ERPNextTestSuite):
 		rejected.submit()
 		self.assert_submit_refused(job_card.reload(), "was rejected. Correct the work")
 
-		job_card.quality_inspection = None
-		job_card.save()
+		rejected.cancel()
+		job_card.reload()
 		accept_inspection(job_card.make_quality_inspection())
 		job_card.reload().submit()
 		self.assertEqual(job_card.docstatus, 1)
@@ -744,6 +748,33 @@ class TestOperationStep(ERPNextTestSuite):
 				for doctype in sorted(names, key=lambda doctype: doctype != first):
 					frappe.get_doc(doctype, names[doctype]).cancel()
 				self.assertFalse(frappe.db.get_value("Job Card", job_card.name, "quality_inspection"))
+
+	def test_amendment_drops_the_inspections_of_the_cancelled_document(self):
+		job_card = self.make_job_card()
+		inspection = job_card.make_quality_inspection()
+		entry = draft_receipt(make_test_item().name)
+
+		for cancelled, get_holder in ((job_card, lambda doc: doc), (entry, lambda doc: doc.items[0])):
+			with self.subTest(doctype=cancelled.doctype):
+				amended = frappe.copy_doc(cancelled)
+				amended.amended_from = cancelled.name
+				# the desk keeps no_copy values on amend
+				get_holder(amended).quality_inspection = inspection
+				validate_inspection_references(amended)
+				self.assertFalse(get_holder(amended).quality_inspection)
+
+	def test_inspection_of_an_older_version_stays_valid(self):
+		job_card = self.make_job_card()
+		inspection = job_card.make_quality_inspection()
+		accept_inspection(inspection)
+		job_card.db_set("finished_good", make_test_item().name)
+		self.assertRaisesRegex(frappe.ValidationError, "with Item Code", job_card.reload().save)
+
+		# older versions kept no row and inspected the Final Product
+		frappe.db.set_value("Quality Inspection", inspection, "child_row_reference", None)
+		job_card.reload().save()
+		[found] = row_inspections(job_card, job_card.get_inspection_row())
+		self.assertEqual(found.name, inspection)
 
 	def test_row_for_one_operation_beats_a_row_for_every_operation(self):
 		job_card, other_card = self.make_job_card(), self.make_job_card()

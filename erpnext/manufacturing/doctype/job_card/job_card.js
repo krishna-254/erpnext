@@ -32,14 +32,6 @@ frappe.ui.form.on("Job Card", {
 			filters: { status: ["not in", ["Cancelled", "Closed", "Stopped"]] },
 		}));
 
-		frm.set_query("quality_inspection", () => ({
-			filters: {
-				docstatus: ["<", 2],
-				reference_type: frm.doc.doctype,
-				reference_name: frm.doc.name,
-			},
-		}));
-
 		frm.events.set_company_filters(frm, "target_warehouse");
 		frm.events.set_company_filters(frm, "source_warehouse");
 		frm.events.set_company_filters(frm, "wip_warehouse");
@@ -673,11 +665,6 @@ frappe.ui.form.on("Job Card", {
 	},
 
 	setup_quality_inspection(frm) {
-		frm.get_docfield("quality_inspection").get_route_options_for_new_doc = () => ({
-			reference_type: frm.doc.doctype,
-			reference_name: frm.doc.name,
-			item_code: frm.doc.finished_good || frm.doc.production_item,
-		});
 		if (
 			frm.is_new() ||
 			frm.doc.docstatus !== 0 ||

@@ -86,6 +86,7 @@
   },
   {
    "depends_on": "eval:doc.inspect_on == \"Operation\"",
+   "description": "The operation of the Job Card, not a sub-operation.",
    "fieldname": "operation",
    "fieldtype": "Link",
    "label": "Operation",
@@ -154,7 +155,7 @@
  "grid_page_length": 50,
  "istable": 1,
  "links": [],
- "modified": "2026-12-25 16:08:03.162707",
+ "modified": "2026-12-25 16:41:45.627712",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item Quality Trigger",

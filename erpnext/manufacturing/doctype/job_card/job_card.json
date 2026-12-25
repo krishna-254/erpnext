@@ -207,7 +207,8 @@
    "fieldtype": "Link",
    "label": "Quality Inspection",
    "no_copy": 1,
-   "options": "Quality Inspection"
+   "options": "Quality Inspection",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_15",
@@ -700,7 +701,7 @@
  "icon": "clipboard-list",
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-25 16:08:12.735504",
+ "modified": "2026-12-25 16:41:45.626078",
  "modified_by": "Administrator",
  "module": "Manufacturing",
  "name": "Job Card",
@@ -751,6 +752,14 @@
    "share": 1,
    "submit": 1,
    "write": 1
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quality Manager",
+   "share": 1
   }
  ],
  "row_format": "Dynamic",

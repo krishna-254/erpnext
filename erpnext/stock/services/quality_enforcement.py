@@ -5,7 +5,7 @@
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, get_link_to_form
 
 from erpnext.stock.services.quality_tracking import (
 	get_row_batch_nos,
@@ -17,6 +17,9 @@ from erpnext.stock.services.quality_tracking import (
 
 def validate_inspection_references(doc):
 	"""A row may link only an inspection made for this document and the row's item."""
+	if doc.is_new() and doc.get("amended_from"):
+		clear_inspection_links(doc)
+
 	rows = [row for row in get_stock_rows(doc) if row.get("quality_inspection")]
 	if not rows:
 		return
@@ -26,7 +29,7 @@ def validate_inspection_references(doc):
 		for inspection in frappe.get_all(
 			"Quality Inspection",
 			filters={"name": ("in", {row.quality_inspection for row in rows})},
-			fields=["name", "reference_type", "reference_name", "item_code"],
+			fields=["name", "reference_type", "reference_name", "item_code", "child_row_reference"],
 		)
 	}
 	for row in rows:
@@ -42,7 +45,13 @@ def validate_inspection_references(doc):
 					).format(frappe.bold(_(doc.doctype)), frappe.bold(doc.name)),
 				)
 			)
-		if inspection.item_code != row.item_code:
+		# older versions inspected the Final Product, also on the card of a semi-finished good
+		is_old_job_card_inspection = (
+			doc.doctype == "Job Card"
+			and not inspection.child_row_reference
+			and inspection.item_code == doc.production_item
+		)
+		if inspection.item_code != row.item_code and not is_old_job_card_inspection:
 			frappe.throw(
 				name_row(
 					row,
@@ -53,6 +62,12 @@ def validate_inspection_references(doc):
 			)
 
 
+def clear_inspection_links(doc):
+	"""An amendment keeps the links of the cancelled document, whose inspections are not its own."""
+	for row in [doc] if doc.doctype == "Job Card" else get_stock_rows(doc):
+		row.quality_inspection = None
+
+
 def enforce_inspection_points(doc, plan):
 	"""Enforce Block / Warn inspection points on a document.
 
@@ -60,8 +75,6 @@ def enforce_inspection_points(doc, plan):
 	here. Block stops submission when the row's Quality Inspection is missing,
 	unsubmitted or rejected; Warn only flags it.
 	"""
-	from frappe.utils import get_link_to_form
-
 	submitting = doc.docstatus == 1
 
 	for point in plan.for_action("Block", "Warn"):
@@ -71,12 +84,7 @@ def enforce_inspection_points(doc, plan):
 
 		if not qi:
 			if block:
-				msg = name_row(
-					row,
-					_("Quality Inspection is required for Item {0}.").format(
-						get_link_to_form("Item", row.get("item_code"))
-					),
-				)
+				msg = _required_message(doc, row)
 				if submitting:
 					frappe.throw(msg, title=_("Inspection Required"))
 				else:
@@ -118,11 +126,22 @@ def enforce_inspection_points(doc, plan):
 			_validate_identity_covered(doc, row)
 
 
+def _required_message(doc, row):
+	item = get_link_to_form("Item", row.get("item_code"))
+	if doc.doctype == "Job Card":
+		# the plant run shows this away from the Job Card
+		return _(
+			"Quality Inspection is required for Item {0}. Open Job Card {1} and select "
+			"Create > Quality Inspection."
+		).format(item, get_link_to_form("Job Card", doc.name))
+	return name_row(row, _("Quality Inspection is required for Item {0}.").format(item))
+
+
 def _rejection_message(doc, link):
 	if doc.doctype == "Job Card":
 		return _(
-			"Quality Inspection {0} was rejected. Correct the work, then clear the link to this "
-			"inspection and make a new one."
+			"Quality Inspection {0} was rejected. Correct the work, then cancel this inspection "
+			"and make a new one."
 		).format(link)
 	return _(
 		"Quality Inspection {0} was rejected. Receive the goods as Rejected Quantity only "
@@ -150,8 +169,6 @@ def _validate_identity_covered(doc, row):
 	to name. Identity born at the document's submission cannot be
 	pre-inspected — rows without any stay exempt.
 	"""
-	from frappe.utils import get_link_to_form
-
 	row_batches = get_row_batch_nos(row)
 	if not row_batches:
 		return
