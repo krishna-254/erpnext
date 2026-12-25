@@ -36,11 +36,6 @@ def process_inspection_result(doc, method=None):
 	if undecided_qty <= 0:
 		return
 
-	if lot.batch_no:
-		from erpnext.stock.services.quality_retest import schedule_next_retest
-
-		schedule_next_retest(lot.item_code, lot.batch_no)
-
 	# the inspection's basis governs (the lot's is the fetched proposal, which
 	# the inspector may override); inspections may decide the lot in parts, so
 	# every increment is bounded by what no earlier verdict has decided

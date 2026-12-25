@@ -420,7 +420,6 @@ scheduler_events = {
 		"erpnext.accounts.doctype.bank_transaction_rule.bank_transaction_rule.scheduler_run_rule_evaluation",
 	],
 	"daily": [
-		"erpnext.stock.services.quality_retest.process_periodic_retests",
 		"erpnext.stock.services.quality_quarantine.remind_pending_quality_inspections",
 	],
 	"daily_long": [],

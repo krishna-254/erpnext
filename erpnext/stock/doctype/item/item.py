@@ -73,7 +73,6 @@ class Item(Document):
 		from erpnext.stock.doctype.item_barcode.item_barcode import ItemBarcode
 		from erpnext.stock.doctype.item_customer_detail.item_customer_detail import ItemCustomerDetail
 		from erpnext.stock.doctype.item_default.item_default import ItemDefault
-		from erpnext.stock.doctype.item_quality_retest.item_quality_retest import ItemQualityRetest
 		from erpnext.stock.doctype.item_quality_trigger.item_quality_trigger import ItemQualityTrigger
 		from erpnext.stock.doctype.item_reorder.item_reorder import ItemReorder
 		from erpnext.stock.doctype.item_supplier.item_supplier import ItemSupplier
@@ -138,7 +137,6 @@ class Item(Document):
 		over_delivery_receipt_allowance: DF.Float
 		purchase_tax_withholding_category: DF.Link | None
 		purchase_uom: DF.Link | None
-		quality_retests: DF.Table[ItemQualityRetest]
 		quality_triggers: DF.Table[ItemQualityTrigger]
 		reorder_levels: DF.Table[ItemReorder]
 		restrict_to_companies: DF.Check

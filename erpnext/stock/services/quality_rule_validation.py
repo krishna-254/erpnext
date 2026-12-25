@@ -1,13 +1,13 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: GNU General Public License v3. See license.txt
 
-"""Checks on the Quality Triggers and Periodic Re-tests tables of an Item or Item Group.
+"""Checks on the Quality Triggers table of an Item or Item Group.
 
 A child row's own validate is not called by the framework, so the parent runs these."""
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_link_to_form
+from frappe.utils import get_link_to_form
 
 
 def validate_quality_rules(doc):
@@ -18,13 +18,8 @@ class QualityRuleValidator:
 	def __init__(self, doc):
 		self.doc = doc
 		self.triggers = doc.get("quality_triggers") or []
-		self.retests = doc.get("quality_retests") or []
 
 	def validate(self):
-		self.validate_triggers()
-		self.validate_retests()
-
-	def validate_triggers(self):
 		errors = []
 		for row in self.triggers:
 			errors.extend(row.row_errors())
@@ -75,26 +70,3 @@ class QualityRuleValidator:
 			title=_("Same Row Inspected Twice"),
 			indicator="orange",
 		)
-
-	def validate_retests(self):
-		if len(self.retests) > 1:
-			frappe.throw(
-				_("Add one Periodic Re-test row at most. Edit the existing row instead of adding a second."),
-				title=_("Duplicate Periodic Re-test"),
-			)
-		for row in self.retests:
-			if cint(row.retest_interval_days) <= 0:
-				frappe.throw(
-					_("Periodic Re-tests row #{0}: Re-test Every (Days) must be more than 0.").format(
-						row.idx
-					),
-					title=_("Invalid Interval"),
-				)
-		if self.retests and self.doc.doctype == "Item" and not self.doc.has_batch_no:
-			frappe.throw(
-				_(
-					"{0} is not a batch item. A re-test is scheduled per batch, because the next "
-					"re-test date lives on the batch. Enable Has Batch No or remove the Periodic Re-test."
-				).format(frappe.bold(self.doc.name or self.doc.get("item_code"))),
-				title=_("Not a Batch Item"),
-			)

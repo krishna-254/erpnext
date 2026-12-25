@@ -25,7 +25,6 @@ from erpnext.stock.services.goods_inward import (
 	is_decided_in_custody,
 )
 from erpnext.stock.services.quality_events import INBOUND, filters_for, movements_of
-from erpnext.stock.services.quality_retest import is_due_retest_transfer
 from erpnext.stock.services.quality_scope import RULE_FIELDS, get_sample_size, records_for_item, rule_fields
 from erpnext.stock.services.quality_warehouse import is_quality_warehouse
 
@@ -159,16 +158,12 @@ def _resolve_points(doc):
 		if not item_code:
 			continue
 
-		# a re-test transfer answers to its Periodic Re-test, on the lot
-		if is_due_retest_transfer(doc, row):
-			continue
-
 		# goods custody verdicts fully decided are not re-inspected on receipt
 		if decided_in_custody and direction == INBOUND and get_custody_key(doc, row) in decided_in_custody:
 			continue
 
 		if item_code not in triggers_by_item:
-			triggers_by_item[item_code] = records_for_item("Item Quality Trigger", item_code)
+			triggers_by_item[item_code] = records_for_item(item_code)
 
 		trigger = next(
 			(

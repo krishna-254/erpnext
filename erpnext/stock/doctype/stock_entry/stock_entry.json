@@ -16,7 +16,6 @@
   "weight_per_piece",
   "purpose",
   "quality_control_lot",
-  "is_periodic_retest_transfer",
   "col2",
   "set_posting_time",
   "posting_date",
@@ -121,16 +120,6 @@
    "label": "Quality Control Lot",
    "mandatory_depends_on": "eval:doc.purpose=='Quality Control Release'",
    "options": "Quality Control Lot"
-  },
-  {
-   "default": "0",
-   "depends_on": "eval:doc.is_periodic_retest_transfer",
-   "fieldname": "is_periodic_retest_transfer",
-   "fieldtype": "Check",
-   "label": "Periodic Re-test Transfer",
-   "no_copy": 1,
-   "print_hide": 1,
-   "read_only": 1
   },
   {
    "fieldname": "stock_entry_type",
@@ -819,7 +808,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-17 17:52:32.998552",
+ "modified": "2026-12-25 14:40:48.190113",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Stock Entry",

@@ -139,7 +139,6 @@
   "customer_code",
   "quality_tab",
   "quality_triggers",
-  "quality_retests",
   "pricing_tab",
   "item_prices_column",
   "prices_html",
@@ -808,14 +807,6 @@
    "options": "Item Quality Trigger"
   },
   {
-   "depends_on": "eval:doc.has_batch_no",
-   "description": "Re-test stored batches on an interval. A row here replaces the Item Group's.",
-   "fieldname": "quality_retests",
-   "fieldtype": "Table",
-   "label": "Periodic Re-tests",
-   "options": "Item Quality Retest"
-  },
-  {
    "collapsible": 1,
    "depends_on": "is_stock_item",
    "fieldname": "manufacturing",
@@ -1124,7 +1115,7 @@
  "image_field": "image",
  "links": [],
  "make_attachments_public": 1,
- "modified": "2026-12-17 17:58:46.094461",
+ "modified": "2026-12-25 14:40:48.188228",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item",

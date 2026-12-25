@@ -23,7 +23,6 @@
   "taxes",
   "sec_break_quality",
   "quality_triggers",
-  "quality_retests",
   "lft",
   "old_parent",
   "rgt"
@@ -113,13 +112,6 @@
    "options": "Item Quality Trigger"
   },
   {
-   "description": "Re-test stored batches of this group's batch items on an interval, unless the item or a nearer group has its own row.",
-   "fieldname": "quality_retests",
-   "fieldtype": "Table",
-   "label": "Periodic Re-tests",
-   "options": "Item Quality Retest"
-  },
-  {
    "fieldname": "lft",
    "fieldtype": "Int",
    "hidden": 1,
@@ -161,7 +153,7 @@
  "is_tree": 1,
  "links": [],
  "max_attachments": 3,
- "modified": "2026-12-17 17:58:46.094461",
+ "modified": "2026-12-25 14:40:48.188967",
  "modified_by": "Administrator",
  "module": "Setup",
  "name": "Item Group",

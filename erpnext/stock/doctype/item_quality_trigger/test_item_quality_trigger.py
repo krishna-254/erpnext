@@ -395,7 +395,7 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 			events=[{"document_type": "Stock Entry", "stock_entry_type": "Material Receipt"}],
 		)
 
-		records = records_for_item("Item Quality Trigger", item.name)
+		records = records_for_item(item.name)
 		self.assertEqual(
 			[record.name for record in records],
 			[item_row.name, conditional_leaf.name, plain_leaf.name, root_row.name],

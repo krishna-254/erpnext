@@ -2,7 +2,7 @@
 # License: GNU General Public License v3. See license.txt
 
 import frappe
-from frappe.utils import add_days, nowdate, today
+from frappe.utils import nowdate
 
 from erpnext.stock.doctype.item.test_item import make_item
 from erpnext.stock.doctype.item_quality_trigger.test_item_quality_trigger import make_quality_trigger
@@ -956,72 +956,23 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			rejected_warehouse=qc,
 		)
 
-	def test_retest_item_needs_the_periodic_check_to_enter_quarantine(self):
-		from erpnext.stock.services.test_quality_retest import (
-			INTERVAL,
-			make_quality_retest,
-			make_retest_item,
-			quarantine_batch_for_retest,
-		)
-
-		qc = make_qc_warehouse("_Test QC Retest Guard WH")
-		store = make_warehouse("_Test QC Retest Guard Store", quality_warehouse=qc)
-		item = make_retest_item("TQRG-.####")
-		make_quality_retest(item_code=item)
-
+	def test_draft_transfer_into_quality_warehouse_is_refused(self):
+		qc = make_qc_warehouse("_Test QC Manual Transfer WH")
+		store = make_warehouse("_Test QC Manual Transfer Store", quality_warehouse=qc)
+		item = make_item(properties={"is_stock_item": 1}).name
 		make_stock_entry(item_code=item, qty=2, to_warehouse=store, purpose="Material Receipt", rate=100)
-		batch = frappe.get_all("Batch", filters={"item": item}, pluck="name")[0]
 
-		# a re-test row alone no longer opens the Quality Control warehouse:
-		# a hand-made transfer without its check is refused
-		self.assertRaises(
+		self.assertRaisesRegex(
 			frappe.ValidationError,
+			"is a Quality Control Warehouse",
 			make_stock_entry,
 			item_code=item,
 			qty=2,
 			from_warehouse=store,
 			to_warehouse=qc,
 			purpose="Material Transfer",
-			batch_no=batch,
-			use_serial_batch_fields=1,
+			do_not_submit=True,
 		)
-
-		def retest_transfer():
-			return frappe.get_doc(
-				{
-					"doctype": "Stock Entry",
-					"purpose": "Material Transfer",
-					"stock_entry_type": "Material Transfer",
-					"company": "_Test Company",
-					"is_periodic_retest_transfer": 1,
-					"items": [
-						{
-							"item_code": item,
-							"qty": 2,
-							"s_warehouse": store,
-							"t_warehouse": qc,
-							"batch_no": batch,
-							"use_serial_batch_fields": 1,
-						}
-					],
-				}
-			)
-
-		# only a due batch may enter, as the scheduler's transfer does
-		frappe.db.set_value("Batch", batch, "next_quality_inspection_date", add_days(today(), -1))
-
-		# a hand-made transfer is refused even with the re-test flag; only the
-		# scheduler's transfer carries the server-side flag
-		self.assertRaises(frappe.ValidationError, retest_transfer().insert)
-
-		self.assertTrue(quarantine_batch_for_retest(item, batch))
-		lot = frappe.get_doc("Quality Control Lot", {"item_code": item, "quality_warehouse": qc})
-		self.assertTrue(
-			frappe.db.get_value("Stock Entry", lot.source_document, "is_periodic_retest_transfer")
-		)
-		self.assertEqual(lot.quality_rule_source, item)
-		self.assertEqual(lot.quality_rule, f"Re-test every {INTERVAL} days")
-		self.assertEqual(lot.inspection_basis, "Sample")
 
 	def test_no_quality_control_lot_for_normal_warehouse(self):
 		item = make_item(properties={"is_stock_item": 1}).name

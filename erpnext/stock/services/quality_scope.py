@@ -3,8 +3,7 @@
 
 """Which quality rules reach an item, and in which order they are checked.
 
-A rule is a row of the Quality Triggers or Periodic Re-tests table on an Item
-or an Item Group."""
+A rule is a row of the Quality Triggers table on an Item or an Item Group."""
 
 import frappe
 from frappe.utils import flt
@@ -14,17 +13,17 @@ from frappe.utils.nestedset import get_ancestors_of
 RULE_FIELDS = ("quality_rule_source_type", "quality_rule_source", "quality_rule")
 
 
-def records_for_item(doctype: str, item_code: str) -> list:
-	"""Rows of a rule table that apply to an item, most specific first.
+def records_for_item(item_code: str) -> list:
+	"""Quality Triggers rows that apply to an item, most specific first.
 
 	The item's own rows come first, then each Item Group's from nearest to
 	root. Inside one level, a row with a condition comes before one without.
 	"""
-	records = _level_records(doctype, "Item", item_code)
+	records = _level_records("Item", item_code)
 	item_group = frappe.get_cached_value("Item", item_code, "item_group")
 	if item_group:
 		for group in [item_group, *get_ancestors_of("Item Group", item_group)]:
-			records.extend(_level_records(doctype, "Item Group", group))
+			records.extend(_level_records("Item Group", group))
 	return records
 
 
@@ -39,16 +38,15 @@ def rule_fields(rule) -> dict:
 	}
 
 
-def _level_records(doctype: str, parenttype: str, parent: str) -> list:
+def _level_records(parenttype: str, parent: str) -> list:
 	rows = frappe.get_all(
-		doctype,
+		"Item Quality Trigger",
 		filters={"parenttype": parenttype, "parent": parent},
 		fields=["*"],
 		order_by="idx asc",
 	)
-	records = [frappe.get_doc({**row, "doctype": doctype}) for row in rows]
-	# a table without a condition field keeps its row order
-	records.sort(key=lambda record: 0 if record.get("condition") else 1)
+	records = [frappe.get_doc({**row, "doctype": "Item Quality Trigger"}) for row in rows]
+	records.sort(key=lambda record: 0 if record.condition else 1)
 	return records
 
 
