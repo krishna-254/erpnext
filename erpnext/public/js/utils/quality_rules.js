@@ -26,6 +26,7 @@ const PURPOSES_OF_OTHER_STEPS = {
 };
 const SUPPLIER_STEPS = ["Purchase", "Goods Inward Note"];
 const QUARANTINE_STEPS = ["Purchase", "Customer Return", "Finished Goods", "Stock Entry In"];
+const SPECIAL_WAREHOUSE_TYPES = ["Quality", "Rejected", "Transit"];
 
 const ONLY_WHEN_FIELDS = ["stock_entry_type", "warehouse", "supplier", "condition"];
 
@@ -50,11 +51,14 @@ function setup_quality_trigger_queries(frm) {
 	frm.set_query("supplier", "quality_triggers", () => ({ filters: { disabled: 0 } }));
 }
 
+function can_quarantine(row) {
+	return !row.inspect_on || QUARANTINE_STEPS.includes(row.inspect_on);
+}
+
 // The server refuses Quarantine on the other steps.
 function limit_quality_trigger_actions(frm, row) {
 	const { options } = frappe.meta.get_docfield(row.doctype, "action");
-	const can_quarantine = !row.inspect_on || QUARANTINE_STEPS.includes(row.inspect_on);
-	const allowed = options.split("\n").filter((action) => can_quarantine || action !== "Quarantine");
+	const allowed = options.split("\n").filter((action) => can_quarantine(row) || action !== "Quarantine");
 	frm.set_df_property("quality_triggers", "options", allowed.join("\n"), frm.doc.name, "action", row.name);
 }
 
@@ -76,7 +80,7 @@ frappe.ui.form.on("Item Quality Trigger", {
 		const updates = { stock_entry_type: null };
 		if (!SUPPLIER_STEPS.includes(row.inspect_on)) updates.supplier = null;
 		if (row.inspect_on === "Goods Inward Note") updates.warehouse = null;
-		if (row.action === "Quarantine" && !QUARANTINE_STEPS.includes(row.inspect_on)) {
+		if (row.action === "Quarantine" && !can_quarantine(row)) {
 			updates.action = "Block";
 		}
 		await frappe.model.set_value(cdt, cdn, updates);
@@ -100,15 +104,17 @@ frappe.ui.form.on("Item Quality Trigger", {
 	condition: set_only_when,
 });
 
-// Tell the user at once that Quarantine has nowhere to put the stock. The server checks on save.
+// Tell the user at once that Quarantine has nowhere to put the stock.
+// On save the server checks only a row with a Warehouse.
 async function check_quality_warehouse(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
-	if (row.action !== "Quarantine" || !frappe.model.can_read("Warehouse")) return;
+	if (row.action !== "Quarantine" || !can_quarantine(row) || !frappe.model.can_read("Warehouse")) return;
 
 	const { warehouse } = row;
 	const company = frappe.defaults.get_user_default("Company");
+	const store = warehouse && (await get_store(warehouse));
 	const missing = warehouse
-		? await store_has_no_quality_warehouse(warehouse)
+		? store.name && !store.quality_warehouse
 		: await company_has_no_quality_warehouse(company);
 	const is_current = row.action === "Quarantine" && row.warehouse === warehouse;
 	if (!missing || !is_current) return;
@@ -116,6 +122,17 @@ async function check_quality_warehouse(frm, cdt, cdn) {
 	let message = __("No store has a Quality Control Warehouse.");
 	if (warehouse) {
 		const link = frappe.utils.get_form_link("Warehouse", warehouse, true);
+		if (store.disabled || SPECIAL_WAREHOUSE_TYPES.includes(store.warehouse_type)) {
+			frappe.msgprint({
+				title: __("Quarantine Not Possible"),
+				message: __(
+					"{0} cannot have a Quality Control Warehouse. Select another Warehouse, or set Action to Block or Warn.",
+					[link]
+				),
+				indicator: "orange",
+			});
+			return;
+		}
 		message = __("{0} has no Quality Control Warehouse.", [link]);
 	} else if (company) {
 		const company_name = frappe.utils.escape_html(company);
@@ -129,9 +146,10 @@ async function check_quality_warehouse(frm, cdt, cdn) {
 	);
 }
 
-async function store_has_no_quality_warehouse(warehouse) {
-	const { message } = await frappe.db.get_value("Warehouse", warehouse, ["name", "quality_warehouse"]);
-	return message?.name && !message.quality_warehouse;
+async function get_store(warehouse) {
+	const fields = ["name", "quality_warehouse", "warehouse_type", "disabled"];
+	const { message } = await frappe.db.get_value("Warehouse", warehouse, fields);
+	return message || {};
 }
 
 // One store with a Quality Control Warehouse is enough: the rule may be meant for that store.
@@ -176,7 +194,7 @@ function offer_quality_warehouse(message, company, store, is_store_fixed) {
 					filters: {
 						is_group: 0,
 						disabled: 0,
-						warehouse_type: ["not in", ["Quality", "Rejected", "Transit"]],
+						warehouse_type: ["not in", SPECIAL_WAREHOUSE_TYPES],
 						quality_warehouse: ["is", "not set"],
 						...(company && { company }),
 					},
@@ -213,7 +231,9 @@ function offer_quality_warehouse(message, company, store, is_store_fixed) {
 
 async function suggest_warehouse_name(dialog) {
 	const store = dialog.get_value("store");
-	if (!store) return;
+	const typed_name = dialog.get_value("warehouse_name");
+	if (!store || (typed_name && typed_name !== dialog.suggested_name)) return;
 	const { message } = await frappe.db.get_value("Warehouse", store, "warehouse_name");
-	dialog.set_value("warehouse_name", __("{0} Quality Control", [message.warehouse_name]));
+	dialog.suggested_name = __("{0} Quality Control", [message.warehouse_name]);
+	dialog.set_value("warehouse_name", dialog.suggested_name);
 }

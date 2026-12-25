@@ -78,11 +78,19 @@ class TestQualityWarehouseConfiguration(ERPNextTestSuite):
 		self.assertRaisesRegex(
 			frappe.ValidationError, "already has", create_quality_warehouse, store.name, "_Test QW Second"
 		)
-		self.assertRaisesRegex(
-			frappe.ValidationError, "Select a store", create_quality_warehouse, name, "_Test QW Nested"
-		)
+		disabled_store = make_warehouse("_Test QW Disabled Store")
+		frappe.db.set_value("Warehouse", disabled_store, "disabled", 1)
+		for warehouse in (name, disabled_store):
+			with self.subTest(warehouse=warehouse):
+				self.assertRaisesRegex(
+					frappe.ValidationError,
+					"Select a store",
+					create_quality_warehouse,
+					warehouse,
+					"_Test QW Nested",
+				)
 
-	def test_create_quality_warehouse_needs_write_on_the_store(self):
+	def test_create_quality_warehouse_needs_warehouse_rights(self):
 		store = make_warehouse("_Test QW Read Only Store")
 		frappe.get_doc("User", "test@example.com").add_roles("Stock User")
 		with self.set_user("test@example.com"):

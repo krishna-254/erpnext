@@ -71,14 +71,16 @@ def validate_quarantine_source(warehouse):
 			_("{0} already has the Quality Control Warehouse {1}.").format(
 				get_link_to_form("Warehouse", warehouse.name),
 				get_link_to_form("Warehouse", warehouse.quality_warehouse),
-			)
+			),
+			title=_("Quality Control Warehouse Exists"),
 		)
-	if warehouse.is_group or warehouse.warehouse_type in SPECIAL_WAREHOUSE_TYPES:
+	if warehouse.is_group or warehouse.disabled or warehouse.warehouse_type in SPECIAL_WAREHOUSE_TYPES:
 		frappe.throw(
 			_(
-				"{0} cannot have a Quality Control Warehouse. Select a store: not a group, and not a "
-				"Quality, Rejected or Transit warehouse."
-			).format(get_link_to_form("Warehouse", warehouse.name))
+				"{0} cannot have a Quality Control Warehouse. Select a store: not a group, not disabled, "
+				"and not a Quality, Rejected or Transit warehouse."
+			).format(get_link_to_form("Warehouse", warehouse.name)),
+			title=_("Invalid Store"),
 		)
 
 

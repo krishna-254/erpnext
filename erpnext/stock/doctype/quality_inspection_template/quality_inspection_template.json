@@ -37,7 +37,7 @@
    "link_fieldname": "quality_inspection_template"
   }
  ],
- "modified": "2024-03-27 13:10:29.303619",
+ "modified": "2026-12-25 15:54:37.323711",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Quality Inspection Template",
@@ -90,6 +90,10 @@
    "role": "Manufacturing User",
    "share": 1,
    "write": 1
+  },
+  {
+   "role": "Item Manager",
+   "select": 1
   }
  ],
  "sort_field": "creation",
