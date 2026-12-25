@@ -182,8 +182,8 @@ def _resolve_points(doc):
 		if not trigger:
 			continue
 
-		# the transfer was the inspection step of a material it took out of the store
-		if step == RAW_MATERIALS and transfers.already_moved(item_code):
+		# the transfer was the inspection step of a material it took out of the trigger's warehouse
+		if step == RAW_MATERIALS and transfers.already_moved(item_code, trigger.warehouse):
 			continue
 
 		yield InspectionPoint(

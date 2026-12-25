@@ -5,13 +5,15 @@
 
 The transfer was their Raw Materials step, so their consumption is not asked for
 an inspection again. If only part of an item was transferred, the rest is not
-asked for either."""
+asked for either. A rule for one warehouse counts only what left that warehouse:
+a transfer out of another one was never asked under that rule."""
 
 from functools import cached_property
 
 import frappe
 from frappe.query_builder import Case
-from frappe.query_builder.functions import IfNull, Sum
+from frappe.query_builder.functions import IfNull, NullIf, Sum
+from frappe.utils import flt
 
 from erpnext.stock.services.quality_events import CONSUMPTION_PURPOSES
 
@@ -20,27 +22,33 @@ class RawMaterialTransfers:
 	def __init__(self, doc):
 		self.doc = doc
 
-	def already_moved(self, item_code) -> bool:
+	def already_moved(self, item_code, warehouse=None) -> bool:
+		"""Whether a transfer took the item out of the warehouse, or out of any when none is given."""
 		if self.doc.get("purpose") not in CONSUMPTION_PURPOSES or not self.doc.get("work_order"):
 			return False
-		return item_code in self.moved_items
+		qty_by_warehouse = self.moved_qty.get(item_code, {})
+		qty = qty_by_warehouse.get(warehouse, 0) if warehouse else sum(qty_by_warehouse.values())
+		return flt(qty, 9) > 0
 
 	@cached_property
-	def moved_items(self) -> set:
+	def moved_qty(self) -> dict:
+		"""The net quantity transferred, by item and by the warehouse it left."""
 		entry = frappe.qb.DocType("Stock Entry")
 		row = frappe.qb.DocType("Stock Entry Detail")
+		# a quarantined return was entered into the store its row was routed from
+		returned_to = IfNull(NullIf(row.quarantined_from_warehouse, ""), row.t_warehouse)
+		store = Case().when(entry.is_return == 1, returned_to).else_(row.s_warehouse)
 		# a return keeps its quantities positive
 		qty = Sum(Case().when(entry.is_return == 1, -row.transfer_qty).else_(row.transfer_qty))
 		query = (
 			frappe.qb.from_(entry)
 			.inner_join(row)
 			.on(row.parent == entry.name)
-			.select(row.item_code)
+			.select(row.item_code, store, qty)
 			.where(entry.docstatus == 1)
 			.where(entry.purpose == "Material Transfer for Manufacture")
 			.where(entry.work_order == self.doc.work_order)
-			.groupby(row.item_code)
-			.having(qty > 0)
+			.groupby(row.item_code, store)
 		)
 		if self.doc.get("job_card"):
 			query = query.where(entry.job_card.isin(self._supplying_job_cards()))
@@ -51,7 +59,11 @@ class RawMaterialTransfers:
 				.on(job_card.name == entry.job_card)
 				.where(IfNull(job_card.is_corrective_job_card, 0) == 0)
 			)
-		return set(query.run(pluck=True))
+
+		moved = {}
+		for item_code, warehouse, moved_qty in query.run():
+			moved.setdefault(item_code, {})[warehouse] = moved_qty
+		return moved
 
 	def _supplying_job_cards(self) -> list:
 		job_card = frappe.db.get_value(

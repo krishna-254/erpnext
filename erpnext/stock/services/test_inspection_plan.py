@@ -523,6 +523,42 @@ class TestRawMaterialsStep(ERPNextTestSuite):
 		material_return.submit()
 		self.assert_consumption_asks(self.materials)
 
+	def set_trigger_warehouse(self, warehouse):
+		for item_code in self.materials:
+			item = frappe.get_doc("Item", item_code)
+			item.quality_triggers[0].warehouse = warehouse
+			item.save()
+
+	def test_trigger_on_the_wip_warehouse_is_asked_on_consumption(self):
+		self.set_trigger_warehouse(self.work_order.wip_warehouse)
+		self.assert_asked(self.submit_transfer(), [])
+		self.assert_consumption_asks(self.materials)
+
+	def test_trigger_on_the_store_counts_what_left_and_came_back_to_it(self):
+		from erpnext.manufacturing.doctype.work_order.mapper import make_stock_return_entry
+		from erpnext.stock.services.test_quality_quarantine import make_qc_warehouse
+
+		self.set_trigger_warehouse(STORE)
+		consumption = self.make_entry("Manufacture")
+		for row in consumption.items:
+			row.s_warehouse = row.s_warehouse and STORE
+		self.assert_asked(consumption, self.materials)
+		self.assert_asked(self.submit_transfer(), self.materials)
+		self.assert_asked(consumption, [])
+
+		self.work_order.db_set("status", "Completed")
+		material_return = make_stock_return_entry(self.work_order.name)
+		# the first material goes back to the store through its Quality Control Warehouse
+		qc_warehouse = make_qc_warehouse("_Test QC Return WH")
+		frappe.db.set_value("Warehouse", STORE, "quality_warehouse", qc_warehouse)
+		self.addCleanup(frappe.clear_document_cache, "Warehouse", STORE)
+		make_quality_trigger(
+			item_code=self.materials[0], events=[{"inspect_on": "Stock Entry In", "action": "Quarantine"}]
+		)
+		material_return.submit()
+		self.assertCountEqual([row.t_warehouse for row in material_return.items], [qc_warehouse, STORE])
+		self.assert_asked(consumption, self.materials)
+
 	def test_job_card_counts_its_own_transfers(self):
 		job_card, other_card = self.make_job_card(), self.make_job_card()
 		entry = self.make_entry("Manufacture")
