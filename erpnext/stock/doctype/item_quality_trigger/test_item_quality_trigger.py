@@ -150,66 +150,66 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 		(row,) = self.add_rows(make_test_item(), {"inspect_on": "Purchase", "supplier": TEST_SUPPLIER})
 		self.assertEqual(row.supplier, TEST_SUPPLIER)
 
-	def test_overlapping_rows_are_refused(self):
-		item = make_test_item()
-		make_quality_trigger(
-			item_code=item.name, warehouse=["_Test Warehouse - _TC", "_Test Warehouse 1 - _TC"]
-		)
-
-		self.assertRaises(
-			frappe.ValidationError,
-			make_quality_trigger,
-			item_code=item.name,
-			warehouse="_Test Warehouse 1 - _TC",
-		)
-		# a blank warehouse matches every warehouse, so it overlaps as well
-		self.assertRaises(frappe.ValidationError, make_quality_trigger, item_code=item.name)
-		# a different warehouse cannot match the same movement
-		make_quality_trigger(item_code=item.name, warehouse="_Test Warehouse 2 - _TC")
-		# a condition makes the row its own rule
-		(conditional,) = make_quality_trigger(
-			item_code=item.name, warehouse="_Test Warehouse - _TC", condition="row.qty > 100"
-		)
-		self.assertEqual(conditional.condition, "row.qty > 100")
-
-		supplier_item = make_test_item()
-		make_quality_trigger(item_code=supplier_item.name, supplier=["_Test Supplier", "_Test Supplier 1"])
-		self.assertRaises(
-			frappe.ValidationError,
-			make_quality_trigger,
-			item_code=supplier_item.name,
-			supplier="_Test Supplier 1",
-		)
-		make_quality_trigger(item_code=supplier_item.name, supplier="_Test Supplier 2")
-
-	def test_repeated_row_is_refused(self):
-		self.assertRaises(
-			frappe.ValidationError,
-			self.add_rows,
-			make_test_item(),
+	def test_rows_with_the_same_filters_are_refused(self):
+		stock_entry_out = {"inspect_on": "Stock Entry Out", "stock_entry_type": "Material Transfer"}
+		cases = (
 			{"inspect_on": "Purchase"},
-			{"inspect_on": "Purchase"},
+			{"inspect_on": "Purchase", "supplier": TEST_SUPPLIER, "warehouse": "_Test Warehouse - _TC"},
+			{**stock_entry_out, "warehouse": "_Test Warehouse - _TC"},
 		)
+		for row in cases:
+			with self.subTest(**row):
+				self.assertRaisesRegex(
+					frappe.ValidationError,
+					"rows #1 and #2 have the same Inspect On",
+					self.add_rows,
+					make_test_item(),
+					row,
+					{**row, "action": "Warn"},
+				)
+				self.add_rows(make_test_item(), row, {**row, "condition": "row.qty > 100"})
 
-	def test_blank_stock_entry_type_overlaps_every_type(self):
-		self.assertRaises(
-			frappe.ValidationError,
-			self.add_rows,
-			make_test_item(),
-			{"inspect_on": "Stock Entry Out", "action": "Block"},
-			stock_entry_event("Material Transfer", "Stock Entry Out", "Block"),
-		)
-
-	def test_overlap_is_checked_on_an_item_group(self):
-		group = make_item_group()
-		add_trigger_rows("Item Group", group, [{"inspect_on": "Purchase"}])
 		self.assertRaises(
 			frappe.ValidationError,
 			add_trigger_rows,
 			"Item Group",
-			group,
-			[{"inspect_on": "Purchase", "action": "Warn"}],
+			make_item_group(),
+			[{"inspect_on": "Purchase"}, {"inspect_on": "Purchase"}],
 		)
+
+	def test_supplier_row_weaker_than_a_wider_row_is_refused(self):
+		warehouse = {"warehouse": "_Test Warehouse - _TC"}
+		supplier = {"supplier": TEST_SUPPLIER}
+		cases = (
+			({**supplier, "action": "Warn"}, {"action": "Block"}),
+			({**supplier, "action": "Block"}, {"action": "Quarantine"}),
+			({**supplier, **warehouse, "action": "Warn"}, {**warehouse, "action": "Block"}),
+			({**supplier, **warehouse, "action": "Warn"}, {**supplier, "action": "Block"}),
+		)
+		for weaker, wider in cases:
+			with self.subTest(weaker=weaker, wider=wider):
+				self.assertRaisesRegex(
+					frappe.ValidationError,
+					f"row #2 .*{weaker['action']}.* row #1 .*{wider['action']}.* skip the stricter check",
+					self.add_rows,
+					make_test_item(),
+					{"inspect_on": "Purchase", **wider},
+					{"inspect_on": "Purchase", **weaker},
+				)
+
+	def test_supplier_row_may_differ_when_no_check_is_skipped_silently(self):
+		supplier_warns = {"inspect_on": "Purchase", "supplier": TEST_SUPPLIER, "action": "Warn"}
+		everyone_blocks = {"inspect_on": "Purchase", "action": "Block"}
+		cases = {
+			"stricter": ({**supplier_warns, "action": "Quarantine"}, everyone_blocks),
+			"explicit": ({**supplier_warns, "condition": "row.qty < 10"}, everyone_blocks),
+			"conditional wider row": (supplier_warns, {**everyone_blocks, "condition": "row.qty > 100"}),
+			"other step": (supplier_warns, {**everyone_blocks, "inspect_on": "Goods Inward Note"}),
+			"partial overlap": (supplier_warns, {**everyone_blocks, "warehouse": "_Test Warehouse - _TC"}),
+		}
+		for case, rows in cases.items():
+			with self.subTest(case=case):
+				self.assertEqual(len(self.add_rows(make_test_item(), *rows)), 2)
 
 	def test_condition_must_compile(self):
 		self.assertRaises(
@@ -268,6 +268,22 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 			stock_entry_event(stock_entry_type, "Stock Entry Out", "Block"),
 		)
 		self.assertTrue(any("Same Row Inspected Twice" in str(m) for m in frappe.message_log))
+
+	def test_same_row_warning_follows_the_row_that_wins(self):
+		stock_entry_type = make_stock_entry_type("Material Transfer")
+		every_type_blocks = {"inspect_on": "Stock Entry In", "action": "Block"}
+		outbound = stock_entry_event(stock_entry_type, "Stock Entry Out", "Block")
+		type_warns = stock_entry_event(stock_entry_type, "Stock Entry In", "Warn")
+		# a row for one warehouse leaves the wider Block in force everywhere else
+		cases = ((None, False), ("_Test Warehouse - _TC", True))
+		for warehouse, warned in cases:
+			with self.subTest(warehouse=warehouse):
+				frappe.clear_messages()
+				self.add_rows(
+					make_test_item(), every_type_blocks, outbound, {**type_warns, "warehouse": warehouse}
+				)
+				messages = [str(message) for message in frappe.message_log]
+				self.assertEqual(any("Same Row Inspected Twice" in message for message in messages), warned)
 
 	def test_no_same_row_warning_for_repack_transit_or_warn(self):
 		cases = {

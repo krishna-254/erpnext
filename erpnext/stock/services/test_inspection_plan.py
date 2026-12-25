@@ -7,6 +7,7 @@ from frappe.utils import nowdate
 from erpnext.controllers.stock_controller import check_item_quality_inspection
 from erpnext.stock.doctype.item.test_item import make_item
 from erpnext.stock.doctype.item_quality_trigger.test_item_quality_trigger import (
+	add_trigger_rows,
 	make_item_group,
 	make_quality_trigger,
 	make_stock_entry_type,
@@ -206,14 +207,15 @@ class TestInspectionPlan(ERPNextTestSuite):
 
 	def test_item_level_overrides_item_group(self):
 		group = make_item_group()
-		make_quality_trigger(item_group=group)
+		# more specific than the item's row, but on a farther level
+		make_quality_trigger(item_group=group, supplier="_Test Supplier")
 		item = make_test_item(item_group=group)
 		make_quality_trigger(
 			item_code=item.name,
 			events=[{"inspect_on": "Purchase", "action": "Warn"}],
 		)
 
-		points = plan_points(pr_doc(item.name))
+		points = plan_points(pr_doc(item.name, supplier="_Test Supplier"))
 		self.assertEqual(len(points), 1)
 		self.assertEqual(points[0].action, "Warn")  # most-specific (item) wins
 
@@ -248,6 +250,31 @@ class TestInspectionPlan(ERPNextTestSuite):
 
 		self.assertEqual(plan_points(pr_doc(item.name, qty=5))[0].action, "Block")
 		self.assertEqual(plan_points(pr_doc(item.name, qty=200))[0].action, "Warn")
+
+	def test_most_specific_row_of_a_level_wins(self):
+		condition = {"condition": "row.qty > 1"}
+		supplier = {"supplier": "_Test Supplier"}
+		warehouse = {"warehouse": REAL_WH}
+		stock_entry_type = {"stock_entry_type": "Material Receipt"}
+		# (step, first row, second row, the row that wins)
+		cases = (
+			("Purchase", {**supplier, **warehouse}, condition, 2),
+			("Purchase", condition, {**condition, **supplier}, 2),
+			("Purchase", warehouse, supplier, 2),
+			("Purchase", supplier, {**supplier, **warehouse}, 2),
+			("Stock Entry In", stock_entry_type, warehouse, 2),
+			("Stock Entry In", {}, stock_entry_type, 2),
+			("Purchase", condition, {"condition": "row.qty > 2"}, 1),
+		)
+		for step, first, second, winner in cases:
+			with self.subTest(step=step, first=first, second=second):
+				item = make_test_item().name
+				add_trigger_rows("Item", item, [{"inspect_on": step, **row} for row in (first, second)])
+				if step == "Purchase":
+					doc = pr_doc(item, supplier="_Test Supplier")
+				else:
+					doc = se_doc(item, None, REAL_WH, purpose="Material Receipt")
+				self.assertEqual([point.rule.idx for point in plan_points(doc)], [winner])
 
 	def test_template_comes_from_the_trigger(self):
 		template = make_qi_template()
@@ -643,6 +670,24 @@ class TestInspectionEnforcement(ERPNextTestSuite):
 	def test_warn_does_not_block_submission(self):
 		item = self._item_with_outbound_trigger("Warn")
 		enforce(dn_doc(item))  # warns, but does not raise
+
+	def test_warn_for_everyone_and_block_for_one_supplier(self):
+		from erpnext.stock.doctype.purchase_receipt.test_purchase_receipt import make_purchase_receipt
+
+		item = make_test_item().name
+		add_trigger_rows(
+			"Item",
+			item,
+			[
+				{"inspect_on": "Purchase", "action": "Warn"},
+				{"inspect_on": "Purchase", "action": "Block", "supplier": "_Test Supplier 1"},
+			],
+		)
+
+		receipt = make_purchase_receipt(item_code=item, supplier="_Test Supplier")
+		self.assertEqual(receipt.docstatus, 1)
+		blocked = make_purchase_receipt(item_code=item, supplier="_Test Supplier 1", do_not_submit=True)
+		self.assertRaisesRegex(frappe.ValidationError, "Quality Inspection is required", blocked.submit)
 
 
 class TestMakeInspectionButton(ERPNextTestSuite):

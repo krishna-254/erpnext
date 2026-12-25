@@ -18,7 +18,8 @@ from erpnext.stock.services.quality_events import (
 	steps_of_purpose,
 )
 
-FILTER_FIELDS = ("stock_entry_type", "warehouse", "supplier")
+FILTER_FIELDS = ("supplier", "warehouse", "stock_entry_type")
+STRICTNESS = {"Warn": 0, "Block": 1, "Quarantine": 2}
 INBOUND_STEPS = {*QUARANTINE_STEPS, GOODS_INWARD_NOTE}
 
 
@@ -189,14 +190,15 @@ class ItemQualityTrigger(Document):
 			pass
 		return []
 
-	def overlaps(self, other):
-		"""Whether both rows can decide the same movement, so the first would silently win."""
-		if self.condition or other.condition:
+	def covers(self, other):
+		"""Whether this row matches every movement that the other row matches."""
+		if self.condition or self.inspect_on != other.inspect_on:
 			return False
-		# a blank filter matches every value, so it overlaps any other value
-		return self.inspect_on == other.inspect_on and all(
-			_wildcard_equal(self.get(field), other.get(field)) for field in FILTER_FIELDS
-		)
+		return all(not self.get(field) or self.get(field) == other.get(field) for field in FILTER_FIELDS)
+
+	def strictness(self):
+		# the framework refuses an unknown Action only after this check
+		return STRICTNESS.get(self.action, 0)
 
 	def blocks_same_row_as(self, other):
 		"""Whether this inbound Block and an outbound Block fall on one Stock Entry row."""

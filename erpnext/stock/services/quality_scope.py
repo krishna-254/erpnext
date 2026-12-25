@@ -12,12 +12,15 @@ from frappe.utils.nestedset import get_ancestors_of
 # what an inspection or a lot keeps of the rule that asked for it
 RULE_FIELDS = ("quality_rule_source_type", "quality_rule_source", "quality_rule")
 
+# a row with the first of these filters beats a row without it, then the next one decides
+FILTERS_BY_WEIGHT = ("condition", "supplier", "warehouse", "stock_entry_type")
+
 
 def records_for_item(item_code: str) -> list:
 	"""Quality Triggers rows that apply to an item, most specific first.
 
 	The item's own rows come first, then each Item Group's from nearest to
-	root. Inside one level, a row with a condition comes before one without.
+	root. Inside one level the more specific row comes first, then row order.
 	"""
 	records = _level_records("Item", item_code)
 	item_group = frappe.get_cached_value("Item", item_code, "item_group")
@@ -46,7 +49,7 @@ def _level_records(parenttype: str, parent: str) -> list:
 		order_by="idx asc",
 	)
 	records = [frappe.get_doc({**row, "doctype": "Item Quality Trigger"}) for row in rows]
-	records.sort(key=lambda record: 0 if record.condition else 1)
+	records.sort(key=lambda record: [not record.get(field) for field in FILTERS_BY_WEIGHT])
 	return records
 
 

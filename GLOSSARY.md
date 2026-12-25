@@ -236,7 +236,7 @@ An order where we are the subcontractor: a **Customer** sends raw materials and 
 ## Quality
 
 **Quality Trigger**:
-A row of the Quality Triggers table on an **Item** or an Item Group. It names the **Inspection Step** at which the item, or every item in the group, needs a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root.
+A row of the Quality Triggers table on an **Item** or an Item Group. It names the **Inspection Step** at which the item, or every item in the group, needs a quality inspection, and what happens to the stock until it is decided: block, warn or quarantine. The item's rows are checked first, then the rows of each Item Group from the nearest to the root. When several rows of one table match, the most specific one applies: a row with a Condition first, then with a Supplier, a Warehouse, a Stock Entry Type.
 _Avoid_: Inspection rule
 
 **Inspection Step**:
