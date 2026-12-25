@@ -18,7 +18,7 @@ from erpnext.stock.services.quality_events import (
 	steps_of_purpose,
 )
 
-FILTER_FIELDS = ("supplier", "warehouse", "stock_entry_type")
+FILTER_FIELDS = ("stock_entry_type", "warehouse", "supplier")
 STRICTNESS = {"Warn": 0, "Block": 1, "Quarantine": 2}
 INBOUND_STEPS = {*QUARANTINE_STEPS, GOODS_INWARD_NOTE}
 
@@ -47,6 +47,7 @@ class ItemQualityTrigger(Document):
 		]
 		inspection_basis: DF.Literal["Sample", "Each Quantity"]
 		inspection_template: DF.Link | None
+		only_when: DF.Data | None
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
@@ -218,21 +219,19 @@ class ItemQualityTrigger(Document):
 		)
 		return bool(info and info.purpose in SINGLE_ROW_TRANSFER_PURPOSES and not info.add_to_transit)
 
+	@property
+	def only_when(self):
+		"""The filters in words. quality_rules.js does the same for a row that is not saved yet."""
+		return " · ".join(
+			f"{_(self.meta.get_label(field), context=self.doctype)}: {self.get(field)}"
+			for field in (*FILTER_FIELDS, "condition")
+			if self.get(field)
+		)
+
 	def describe(self):
 		"""The rule in words, kept on the inspections and lots it asks for."""
-		parts = [self.step_label(), _(self.action or "")]
-		for label, value in (
-			(_("Warehouse"), self.warehouse),
-			(_("Supplier"), self.supplier),
-			(_("Condition"), self.condition),
-		):
-			if value:
-				parts.append(f"{label}: {value}")
+		parts = (_(self.inspect_on), _(self.action or ""), self.only_when)
 		return " · ".join(part for part in parts if part)
-
-	def step_label(self):
-		step = _(self.inspect_on)
-		return f"{step} ({self.stock_entry_type})" if self.stock_entry_type else step
 
 	def error(self, message):
 		return _("Quality Triggers row #{0}: {1}").format(self.idx, message)

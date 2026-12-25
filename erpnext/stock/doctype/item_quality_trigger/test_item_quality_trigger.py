@@ -342,16 +342,24 @@ class TestItemQualityTrigger(ERPNextTestSuite):
 			[item_row.name, conditional_leaf.name, plain_leaf.name, root_row.name],
 		)
 
-	def test_describe_names_the_event_and_filters(self):
-		(row,) = self.add_rows(
-			make_test_item(),
+	def test_only_when_and_describe_name_the_filters(self):
+		warehouse = "_Test Warehouse - _TC"
+		item = make_test_item()
+		self.add_rows(
+			item,
+			{"inspect_on": "Delivery"},
+			{"inspect_on": "Purchase", "warehouse": warehouse, "supplier": TEST_SUPPLIER},
 			{
-				"inspect_on": "Purchase",
-				"warehouse": "_Test Warehouse - _TC",
-				"supplier": TEST_SUPPLIER,
+				"inspect_on": "Stock Entry In",
+				"stock_entry_type": "Material Receipt",
+				"condition": "row.qty > 100",
 			},
 		)
+		plain, purchase, stock_entry = frappe.get_doc("Item", item.name).as_dict().quality_triggers
+
+		self.assertEqual(plain.only_when, "")
+		self.assertEqual(purchase.only_when, f"Warehouse: {warehouse} · Supplier: {TEST_SUPPLIER}")
 		self.assertEqual(
-			row.describe(),
-			f"Purchase · Block · Warehouse: _Test Warehouse - _TC · Supplier: {TEST_SUPPLIER}",
+			stock_entry.only_when, "Stock Entry Type: Material Receipt · Condition: row.qty > 100"
 		)
+		self.assertEqual(frappe.get_doc(purchase).describe(), f"Purchase · Block · {purchase.only_when}")

@@ -7,21 +7,22 @@
  "engine": "InnoDB",
  "field_order": [
   "inspect_on",
-  "stock_entry_type",
   "column_break_event",
   "action",
-  "only_when_section",
-  "warehouse",
-  "column_break_only_when",
-  "supplier",
-  "inspection_section",
+  "column_break_template",
   "inspection_template",
+  "only_when",
+  "only_when_section",
+  "stock_entry_type",
+  "warehouse",
+  "supplier",
+  "column_break_only_when",
+  "condition",
+  "sample_section",
   "inspection_basis",
-  "column_break_inspection",
+  "column_break_sample",
   "sample_size",
-  "sample_size_is_percentage",
-  "advanced_section",
-  "condition"
+  "sample_size_is_percentage"
  ],
  "fields": [
   {
@@ -32,15 +33,6 @@
    "label": "Inspect On",
    "options": "\nPurchase\nGoods Inward Note\nDelivery\nCustomer Return\nFinished Goods\nRaw Materials\nStock Entry In\nStock Entry Out",
    "reqd": 1
-  },
-  {
-   "columns": 2,
-   "depends_on": "eval:[\"Stock Entry In\", \"Stock Entry Out\"].includes(doc.inspect_on)",
-   "fieldname": "stock_entry_type",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Stock Entry Type",
-   "options": "Stock Entry Type"
   },
   {
    "fieldname": "column_break_event",
@@ -57,23 +49,47 @@
    "reqd": 1
   },
   {
+   "fieldname": "column_break_template",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "fieldname": "inspection_template",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Template",
+   "options": "Quality Inspection Template"
+  },
+  {
+   "columns": 4,
+   "fieldname": "only_when",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "is_virtual": 1,
+   "label": "Only When",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.stock_entry_type || doc.warehouse || doc.supplier || doc.condition",
    "fieldname": "only_when_section",
    "fieldtype": "Section Break",
    "label": "Only When"
   },
   {
-   "columns": 2,
+   "depends_on": "eval:[\"Stock Entry In\", \"Stock Entry Out\"].includes(doc.inspect_on)",
+   "fieldname": "stock_entry_type",
+   "fieldtype": "Link",
+   "label": "Stock Entry Type",
+   "options": "Stock Entry Type"
+  },
+  {
    "depends_on": "eval:doc.inspect_on != \"Goods Inward Note\"",
    "description": "The target of stock coming in, the source of stock going out.",
    "fieldname": "warehouse",
    "fieldtype": "Link",
-   "in_list_view": 1,
    "label": "Warehouse",
    "options": "Warehouse"
-  },
-  {
-   "fieldname": "column_break_only_when",
-   "fieldtype": "Column Break"
   },
   {
    "depends_on": "eval:[\"Purchase\", \"Goods Inward Note\"].includes(doc.inspect_on)",
@@ -83,17 +99,22 @@
    "options": "Supplier"
   },
   {
-   "fieldname": "inspection_section",
-   "fieldtype": "Section Break",
-   "label": "Inspection"
+   "fieldname": "column_break_only_when",
+   "fieldtype": "Column Break"
   },
   {
-   "columns": 2,
-   "fieldname": "inspection_template",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Inspection Template",
-   "options": "Quality Inspection Template"
+   "description": "Python expression on the transaction: doc and row are in scope.",
+   "fieldname": "condition",
+   "fieldtype": "Code",
+   "label": "Condition",
+   "options": "Python"
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.inspection_basis == \"Each Quantity\" || doc.sample_size || doc.sample_size_is_percentage",
+   "fieldname": "sample_section",
+   "fieldtype": "Section Break",
+   "label": "Sample"
   },
   {
    "default": "Sample",
@@ -104,7 +125,7 @@
    "reqd": 1
   },
   {
-   "fieldname": "column_break_inspection",
+   "fieldname": "column_break_sample",
    "fieldtype": "Column Break"
   },
   {
@@ -120,25 +141,12 @@
    "fieldname": "sample_size_is_percentage",
    "fieldtype": "Check",
    "label": "Sample Size is Percentage"
-  },
-  {
-   "collapsible": 1,
-   "fieldname": "advanced_section",
-   "fieldtype": "Section Break",
-   "label": "Advanced"
-  },
-  {
-   "description": "Python expression on the transaction: doc and row are in scope.",
-   "fieldname": "condition",
-   "fieldtype": "Code",
-   "label": "Condition",
-   "options": "Python"
   }
  ],
  "grid_page_length": 50,
  "istable": 1,
  "links": [],
- "modified": "2026-12-25 14:49:43.110640",
+ "modified": "2026-12-25 15:42:03.471745",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item Quality Trigger",

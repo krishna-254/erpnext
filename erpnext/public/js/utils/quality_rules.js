@@ -27,6 +27,18 @@ const PURPOSES_OF_OTHER_STEPS = {
 const SUPPLIER_STEPS = ["Purchase", "Goods Inward Note"];
 const QUARANTINE_STEPS = ["Purchase", "Customer Return", "Finished Goods", "Stock Entry In"];
 
+const ONLY_WHEN_FIELDS = ["stock_entry_type", "warehouse", "supplier", "condition"];
+
+// The server sends Only When with every saved row. This gives a row being edited the
+// same text as only_when of item_quality_trigger.py.
+function set_only_when(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	row.only_when = ONLY_WHEN_FIELDS.filter((fieldname) => row[fieldname])
+		.map((fieldname) => `${frappe.meta.get_translated_label(cdt, fieldname)}: ${row[fieldname]}`)
+		.join(" · ");
+	frm.get_field("quality_triggers").grid.get_row(cdn)?.refresh_field("only_when");
+}
+
 function setup_quality_trigger_queries(frm) {
 	frm.set_query("stock_entry_type", "quality_triggers", (doc, cdt, cdn) => ({
 		filters: { purpose: ["not in", PURPOSES_OF_OTHER_STEPS[locals[cdt][cdn].inspect_on]] },
@@ -74,4 +86,12 @@ frappe.ui.form.on("Item Quality Trigger", {
 	quality_triggers_add(frm, cdt, cdn) {
 		limit_quality_trigger_actions(frm, locals[cdt][cdn]);
 	},
+	// the open row shows the filters themselves
+	form_render(frm, cdt, cdn) {
+		frm.get_field("quality_triggers").grid.get_row(cdn).grid_form.fields_dict.only_when.$wrapper.hide();
+	},
+	warehouse: set_only_when,
+	stock_entry_type: set_only_when,
+	supplier: set_only_when,
+	condition: set_only_when,
 });
