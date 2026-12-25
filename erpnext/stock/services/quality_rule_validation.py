@@ -37,7 +37,7 @@ class QualityRuleValidator:
 					_(
 						"Quality Triggers rows #{0} and #{1} can match the same {2} movement with the "
 						"same filters, so only the first would ever apply. Narrow one of them or remove it."
-					).format(other.idx, row.idx, frappe.bold(row.event_label())),
+					).format(other.idx, row.idx, frappe.bold(row.step_label())),
 					title=_("Duplicate Quality Trigger"),
 				)
 
@@ -63,8 +63,8 @@ class QualityRuleValidator:
 		frappe.msgprint(
 			_(
 				"Both Block triggers fall on the same Stock Entry row, which holds one Quality "
-				"Inspection, so one inspection answers both directions. To inspect each leg "
-				"separately, use a Stock Entry Type with Add to Transit."
+				"Inspection, so one inspection answers both directions. To inspect each leg of a "
+				"Material Transfer separately, use a Stock Entry Type with Add to Transit."
 			),
 			title=_("Same Row Inspected Twice"),
 			indicator="orange",

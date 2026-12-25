@@ -2999,9 +2999,8 @@ class TestStockEntry(ERPNextTestSuite):
 			item_code=item_code,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Repack",
-					"direction": "Inbound",
 					"action": "Block",
 				}
 			],

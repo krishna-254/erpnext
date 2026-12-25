@@ -5,8 +5,9 @@
 that a Quality Trigger row says must be inspected.
 
 Each row is split into directional movements (inbound into a target warehouse,
-outbound out of a source warehouse). Each movement takes the first matching
-Quality Trigger row of the item and its Item Groups, most specific first.
+outbound out of a source warehouse) and belongs to one inspection step or none.
+It takes the first Quality Trigger row for that step whose filters match, from
+the item and its Item Groups, most specific first.
 
 A plan is worked out from the warehouses the user entered. Validate builds it
 once, before quarantine routing changes them, and keeps it on the document;
@@ -24,7 +25,7 @@ from erpnext.stock.services.goods_inward import (
 	get_custody_key,
 	is_decided_in_custody,
 )
-from erpnext.stock.services.quality_events import INBOUND, filters_for, movements_of
+from erpnext.stock.services.quality_events import INBOUND, movements_of
 from erpnext.stock.services.quality_scope import RULE_FIELDS, get_sample_size, records_for_item, rule_fields
 from erpnext.stock.services.quality_warehouse import is_quality_warehouse
 
@@ -123,9 +124,9 @@ def get_row_inspection_source(doc, row_name):
 def get_row_direction(doc, row_name, point):
 	"""The way the row moves stock. A row moving both ways takes its point's direction."""
 	directions = {
-		direction
-		for row, direction, warehouse in movements_of(doc)
-		if row_name and row.get("name") == row_name
+		movement.direction
+		for movement in movements_of(doc)
+		if row_name and movement.row.get("name") == row_name
 	}
 	if len(directions) == 1:
 		return directions.pop()
@@ -134,9 +135,9 @@ def get_row_direction(doc, row_name, point):
 
 def _in_quality_warehouse(doc, row_name):
 	return any(
-		is_quality_warehouse(warehouse)
-		for row, direction, warehouse in movements_of(doc)
-		if direction == INBOUND and row_name and row.get("name") == row_name
+		is_quality_warehouse(movement.warehouse)
+		for movement in movements_of(doc)
+		if movement.direction == INBOUND and row_name and movement.row.get("name") == row_name
 	)
 
 
@@ -150,7 +151,10 @@ def _resolve_points(doc):
 		key for key, coverage in get_custody_coverage(doc).items() if is_decided_in_custody(coverage)
 	}
 
-	for row, direction, warehouse in movements_of(doc):
+	for row, direction, warehouse, step in movements_of(doc):
+		if not step:
+			continue
+
 		if direction == INBOUND:
 			# a routed row is matched on the warehouse it was entered with
 			warehouse = row.get("quarantined_from_warehouse") or warehouse
@@ -169,7 +173,7 @@ def _resolve_points(doc):
 			(
 				trigger
 				for trigger in triggers_by_item[item_code]
-				if _event_matches(trigger, doc, direction) and _filters_pass(trigger, doc, row, warehouse)
+				if trigger.inspect_on == step and _filters_pass(trigger, doc, row, warehouse)
 			),
 			None,
 		)
@@ -188,35 +192,15 @@ def _resolve_points(doc):
 		)
 
 
-def _event_matches(trigger, doc, direction):
-	if trigger.document_type != doc.doctype or trigger.direction != direction:
-		return False
-	# Stock Entry Type filter (blank = any type)
-	if doc.doctype == "Stock Entry" and trigger.stock_entry_type:
-		return trigger.stock_entry_type == doc.get("stock_entry_type")
-	return True
-
-
 def _filters_pass(trigger, doc, row, warehouse):
-	filters = filters_for(doc.doctype)
-
+	# validation leaves a filter only on the steps whose documents carry its value
+	if trigger.stock_entry_type and trigger.stock_entry_type != doc.get("stock_entry_type"):
+		return False
+	if trigger.supplier and trigger.supplier != doc.get("supplier"):
+		return False
 	# the movement's warehouse: the target inbound, the source outbound
-	if trigger.warehouse and warehouse != trigger.warehouse:
+	if trigger.warehouse and trigger.warehouse != warehouse:
 		return False
-
-	# party filters apply only to the documents that carry that party
-	if filters["supplier"] and trigger.supplier and doc.get("supplier") != trigger.supplier:
-		return False
-	if filters["customer"] and trigger.customer and doc.get("customer") != trigger.customer:
-		return False
-
-	# External / Internal Transfer filter (blank = both)
-	if filters["transfer_type"] and trigger.transfer_type:
-		internal = _is_internal_transfer(doc)
-		if trigger.transfer_type == "Internal Transfer" and not internal:
-			return False
-		if trigger.transfer_type == "External" and internal:
-			return False
 
 	# optional Python condition against the row / doc
 	if trigger.condition:
@@ -256,7 +240,3 @@ def _filters_pass(trigger, doc, row, warehouse):
 			)
 
 	return True
-
-
-def _is_internal_transfer(doc):
-	return bool(doc.get("is_internal_supplier") or doc.get("is_internal_customer"))

@@ -139,7 +139,7 @@ def validate_quality_warehouse_usage(doc):
 	Routing fills it in on submit, so a draft never names one. An amended row
 	gets back the warehouse it was quarantined from, and is routed again.
 	"""
-	for row, role, warehouse in movements_of(doc):
+	for row, role, warehouse, _step in movements_of(doc):
 		if role != INBOUND or not is_quality_warehouse(warehouse):
 			continue
 
@@ -165,7 +165,7 @@ def validate_rejected_and_target_warehouses(doc):
 	"""Refuse a Quality Control Warehouse as a row's Rejected or internal transfer Target Warehouse.
 
 	Only routing puts stock into quarantine, with a lot; these warehouses are never routed."""
-	for row, _role, _warehouse in movements_of(doc):
+	for row, *_movement in movements_of(doc):
 		for fieldname in ("rejected_warehouse", "target_warehouse"):
 			warehouse = row.get(fieldname)
 			if not is_quality_warehouse(warehouse):
@@ -346,7 +346,7 @@ def block_stock_reconciliation_on_quality_warehouse(doc, method=None):
 
 def create_quality_control_lots(doc, plan):
 	"""Mint a Quality Control Lot for each item moving into a Quality warehouse on this document."""
-	for row, role, warehouse in movements_of(doc):
+	for row, role, warehouse, _step in movements_of(doc):
 		if role != INBOUND or not is_quality_warehouse(warehouse):
 			continue
 

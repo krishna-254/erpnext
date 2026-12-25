@@ -24,13 +24,13 @@ def make_qc_store(qc_warehouse):
 	return make_warehouse(f"{qc_warehouse.removesuffix(' - _TC')} Store", quality_warehouse=qc_warehouse)
 
 
-def make_quarantine_item(store, document_type="Stock Entry", uoms=None, stock_uom="Nos"):
+def make_quarantine_item(store, inspect_on="Stock Entry In", uoms=None, stock_uom="Nos"):
 	"""An item whose Quarantine trigger, filtered on the store, routes its
 	receipts into the store's Quality Control warehouse on submit."""
 	item = make_item(properties={"is_stock_item": 1, "stock_uom": stock_uom}, uoms=uoms)
-	event = {"document_type": document_type, "action": "Quarantine"}
-	if document_type == "Stock Entry":
-		event.update({"stock_entry_type": "Material Receipt", "direction": "Inbound"})
+	event = {"inspect_on": inspect_on, "action": "Quarantine"}
+	if inspect_on == "Stock Entry In":
+		event["stock_entry_type"] = "Material Receipt"
 	make_quality_trigger(item_code=item.name, events=[event], warehouse=store)
 	return item.name
 
@@ -172,7 +172,7 @@ def make_lot_with_rejected_remainder(qc_name, unit_results):
 	).name
 	make_quality_trigger(
 		item_code=item,
-		events=[{"document_type": "Purchase Receipt"}],
+		events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 		warehouse=store,
 		inspection_basis="Each Quantity",
 	)
@@ -241,9 +241,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -308,9 +307,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			inspection_template=template,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -392,9 +390,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -433,9 +430,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -574,9 +570,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -608,9 +603,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -688,9 +682,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -746,9 +739,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -814,9 +806,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -970,9 +961,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1102,9 +1092,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1180,9 +1169,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1227,9 +1215,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1295,9 +1282,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1371,9 +1357,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1415,9 +1400,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 				item_code=item.name,
 				events=[
 					{
-						"document_type": "Stock Entry",
+						"inspect_on": "Stock Entry In",
 						"stock_entry_type": "Material Receipt",
-						"direction": "Inbound",
 						"action": "Quarantine",
 					}
 				],
@@ -1532,9 +1516,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1566,9 +1549,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1603,9 +1585,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1665,9 +1646,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1925,9 +1905,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -1997,7 +1976,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		).name
 		make_quality_trigger(
 			item_code=item,
-			events=[{"document_type": "Purchase Receipt"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 			inspection_basis="Each Quantity",
 		)
@@ -2100,9 +2079,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -2130,9 +2108,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -2160,9 +2137,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -2199,7 +2175,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Quarantine",
 				}
 			],
@@ -2238,8 +2214,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Delivery Note",
-					"direction": "Inbound",
+					"inspect_on": "Customer Return",
 					"action": "Block",
 				}
 			],
@@ -2314,9 +2289,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry Out",
 					"stock_entry_type": "Material Issue",
-					"direction": "Outbound",
 					"action": "Block",
 				}
 			],
@@ -2377,9 +2351,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry Out",
 					"stock_entry_type": "Material Issue",
-					"direction": "Outbound",
 					"action": "Block",
 				}
 			],
@@ -2433,9 +2406,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry Out",
 					"stock_entry_type": "Material Issue",
-					"direction": "Outbound",
 					"action": "Block",
 				}
 			],
@@ -2571,7 +2543,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -2612,7 +2584,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -2697,7 +2669,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -2772,7 +2744,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -2824,9 +2796,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry Out",
 					"stock_entry_type": "Material Issue",
-					"direction": "Outbound",
 					"action": "Block",
 				}
 			],
@@ -2914,7 +2885,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -3005,8 +2976,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Delivery Note",
-					"direction": "Inbound",
+					"inspect_on": "Customer Return",
 					"action": "Quarantine",
 				}
 			],
@@ -3034,7 +3004,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		from erpnext.stock.doctype.purchase_receipt.test_purchase_receipt import make_purchase_receipt
 
 		qc = make_qc_warehouse("_Test QC Return WH")
-		item = make_quarantine_item(make_qc_store(qc), "Purchase Receipt")
+		item = make_quarantine_item(make_qc_store(qc), "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=4, warehouse=make_qc_store(qc), rate=100)
 		lot = quality_control_lots_for(receipt.name, "Purchase Receipt")[0].name
 
@@ -3061,7 +3031,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Released Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100)
 		lot = quality_control_lots_for(receipt.name, "Purchase Receipt")[0].name
 		submit_inspection_for_lot(lot)
@@ -3079,7 +3049,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Split Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100)
 		lot = quality_control_lots_for(receipt.name, "Purchase Receipt")[0].name
 		submit_inspection_for_lot(
@@ -3108,7 +3078,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1, "valuation_method": "FIFO"}).name
 		make_quality_trigger(
 			item_code=item,
-			events=[{"document_type": "Purchase Receipt", "action": "Quarantine"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 		)
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100)
@@ -3144,7 +3114,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		).name
 		make_quality_trigger(
 			item_code=item,
-			events=[{"document_type": "Purchase Receipt", "action": "Quarantine"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 			inspection_basis="Each Quantity",
 		)
@@ -3177,7 +3147,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Box Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt", uoms=[{"uom": "Box", "conversion_factor": 12}])
+		item = make_quarantine_item(store, "Purchase", uoms=[{"uom": "Box", "conversion_factor": 12}])
 		receipt = make_purchase_receipt(
 			item_code=item,
 			qty=2,
@@ -3210,7 +3180,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Rejected Qty Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, rejected_qty=2, warehouse=store, rate=100)
 		lot = quality_control_lots_for(receipt.name, "Purchase Receipt")[0].name
 		submit_inspection_for_lot(lot, status="Rejected")
@@ -3231,9 +3201,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -3275,9 +3244,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -3393,9 +3361,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],
@@ -3474,7 +3441,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Quarantine",
 				}
 			],
@@ -3514,7 +3481,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -3556,7 +3523,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Purchase Receipt", "action": "Block"}],
+			events=[{"inspect_on": "Purchase", "action": "Block"}],
 			inspection_basis="Each Quantity",
 		)
 		receipt = make_purchase_receipt(
@@ -3594,7 +3561,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -3644,7 +3611,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Block",
 				}
 			],
@@ -3724,7 +3691,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Lot Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		other_item = make_item(properties={"is_stock_item": 1}).name
 
 		# a receipt with a second, untriggered item — the return must not drag it along
@@ -3761,7 +3728,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Partly Released Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100)
 		lot = quality_control_lots_for(receipt.name, "Purchase Receipt")[0].name
 		submit_inspection_for_lot(
@@ -3830,7 +3797,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Two Row Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100, do_not_submit=True)
 		receipt.append(
 			"items", {"item_code": item, "qty": 10, "received_qty": 10, "warehouse": store, "rate": 100}
@@ -3870,7 +3837,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		)
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Purchase Receipt"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 			inspection_basis="Each Quantity",
 		)
@@ -3901,7 +3868,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 		store = make_qc_store(qc)
 		item = make_item(properties={"is_stock_item": 1, "has_batch_no": 1})
 		make_quality_trigger(
-			item_code=item.name, events=[{"document_type": "Purchase Receipt"}], warehouse=store
+			item_code=item.name, events=[{"inspect_on": "Purchase", "action": "Quarantine"}], warehouse=store
 		)
 
 		batch_a, batch_b = (
@@ -3959,7 +3926,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 
 		qc = make_qc_warehouse("_Test QC Lot Row Return WH")
 		store = make_qc_store(qc)
-		item = make_quarantine_item(store, "Purchase Receipt")
+		item = make_quarantine_item(store, "Purchase")
 		receipt = make_purchase_receipt(item_code=item, qty=10, warehouse=store, rate=100, do_not_submit=True)
 		receipt.append(
 			"items", {"item_code": item, "qty": 4, "received_qty": 4, "warehouse": store, "rate": 100}
@@ -3990,7 +3957,7 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item.name,
 			events=[
 				{
-					"document_type": "Purchase Receipt",
+					"inspect_on": "Purchase",
 					"action": "Quarantine",
 				}
 			],
@@ -4054,9 +4021,8 @@ class TestQualityQuarantine(ERPNextTestSuite):
 			item_code=item_doc.name,
 			events=[
 				{
-					"document_type": "Stock Entry",
+					"inspect_on": "Stock Entry In",
 					"stock_entry_type": "Material Receipt",
-					"direction": "Inbound",
 					"action": "Quarantine",
 				}
 			],

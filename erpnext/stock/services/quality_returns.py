@@ -56,7 +56,7 @@ def update_lots_for_purchase_return(doc, method=None):
 	if method == "before_submit" or doc.doctype not in RETURN_DOCTYPES or not doc.get("is_return"):
 		return
 
-	for row, role, warehouse in movements_of(doc):
+	for row, role, warehouse, _step in movements_of(doc):
 		if role != OUTBOUND or not is_quality_warehouse(warehouse):
 			continue
 

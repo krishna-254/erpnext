@@ -330,8 +330,8 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		make_quality_trigger(
 			item_code=item,
 			events=[
-				{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"},
-				{"document_type": "Purchase Receipt", "direction": "Inbound", "action": "Block"},
+				{"inspect_on": "Goods Inward Note", "action": "Block"},
+				{"inspect_on": "Purchase", "action": "Block"},
 			],
 		)
 		note = self.make_manual_note(item, qty=4)
@@ -355,7 +355,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		other = make_item(properties={"is_stock_item": 1}).name
 		make_quality_trigger(
 			item_code=other,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 		)
 		second = self.make_manual_note(item, qty=2, submit=False)
 		second.append(
@@ -485,7 +485,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 			inspection_basis="Each Quantity",
 		)
 
@@ -663,7 +663,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 			inspection_basis="Each Quantity",
 		)
 
@@ -740,7 +740,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 		)
 
 		order = create_purchase_order(item_code=item.name, qty=4)
@@ -809,7 +809,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 			inspection_basis="Each Quantity",
 		)
 
@@ -875,7 +875,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 		)
 
 		# arrival is a fact: the note submits with no inspection in sight
@@ -935,7 +935,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 			inspection_basis="Each Quantity",
 		)
 
@@ -999,11 +999,11 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1})
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Warn"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Warn"}],
 		)
 		make_quality_trigger(
 			item_code=item.name,
-			events=[{"document_type": "Purchase Receipt", "direction": "Inbound", "action": "Quarantine"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 		)
 
@@ -1268,7 +1268,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1}).name
 		make_quality_trigger(
 			item_code=item,
-			events=[{"document_type": "Purchase Receipt", "direction": "Inbound", "action": "Quarantine"}],
+			events=[{"inspect_on": "Purchase", "action": "Quarantine"}],
 			warehouse=store,
 		)
 
@@ -1289,7 +1289,7 @@ class TestGoodsInwardNote(ERPNextTestSuite):
 		item = make_item(properties={"is_stock_item": 1}).name
 		make_quality_trigger(
 			item_code=item,
-			events=[{"document_type": "Goods Inward Note", "direction": "Inbound", "action": "Block"}],
+			events=[{"inspect_on": "Goods Inward Note", "action": "Block"}],
 		)
 
 		order = create_purchase_order(item_code=item, qty=10)

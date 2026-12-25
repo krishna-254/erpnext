@@ -7,17 +7,19 @@ from frappe.model.document import Document
 from frappe.utils import get_link_to_form
 
 from erpnext.stock.services.quality_events import (
-	BUYING,
-	DOCUMENT_DIRECTIONS,
-	QUALITY_CONTROL_RELEASE,
-	SELLING,
+	GOODS_INWARD_NOTE,
+	QUARANTINE_STEPS,
+	RAW_MATERIALS,
 	SINGLE_ROW_TRANSFER_PURPOSES,
-	TRANSFER_TYPE_DOCUMENTS,
-	allowed_directions,
-	default_action,
+	STOCK_ENTRY_IN,
+	STOCK_ENTRY_OUT,
+	STOCK_ENTRY_TYPE_STEPS,
+	SUPPLIER_STEPS,
+	steps_of_purpose,
 )
 
-FILTER_FIELDS = ("warehouse", "supplier", "customer", "transfer_type")
+FILTER_FIELDS = ("stock_entry_type", "warehouse", "supplier")
+INBOUND_STEPS = {*QUARANTINE_STEPS, GOODS_INWARD_NOTE}
 
 
 class ItemQualityTrigger(Document):
@@ -29,19 +31,18 @@ class ItemQualityTrigger(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		action: DF.Literal["", "Quarantine", "Block", "Warn"]
+		action: DF.Literal["Block", "Warn", "Quarantine"]
 		condition: DF.Code | None
-		customer: DF.Link | None
-		direction: DF.Literal["", "Inbound", "Outbound"]
-		document_type: DF.Literal[
+		inspect_on: DF.Literal[
 			"",
-			"Purchase Receipt",
-			"Purchase Invoice",
-			"Subcontracting Receipt",
+			"Purchase",
 			"Goods Inward Note",
-			"Delivery Note",
-			"Sales Invoice",
-			"Stock Entry",
+			"Delivery",
+			"Customer Return",
+			"Finished Goods",
+			"Raw Materials",
+			"Stock Entry In",
+			"Stock Entry Out",
 		]
 		inspection_basis: DF.Literal["Sample", "Each Quantity"]
 		inspection_template: DF.Link | None
@@ -52,80 +53,77 @@ class ItemQualityTrigger(Document):
 		sample_size_is_percentage: DF.Check
 		stock_entry_type: DF.Link | None
 		supplier: DF.Link | None
-		transfer_type: DF.Literal["", "External", "Internal Transfer"]
 		warehouse: DF.Link | None
 	# end: auto-generated types
 
 	def row_errors(self):
 		"""Fill the values the row implies and return what is wrong with it."""
-		if not self.document_type:
-			return [self.error(_("Select a Document."))]
-		if self.document_type not in (*DOCUMENT_DIRECTIONS, "Stock Entry"):
-			return [self.error(_("{0} cannot trigger an inspection.").format(self.document_type))]
+		if not self.inspect_on:
+			return [self.error(_("Select a value in Inspect On."))]
 
-		self.clear_fields_the_document_ignores()
-		if self.stock_entry_purpose() == QUALITY_CONTROL_RELEASE:
+		if self.inspect_on not in STOCK_ENTRY_TYPE_STEPS:
+			self.stock_entry_type = None
+		self.action = self.action or "Block"
+		return [
+			*self.stock_entry_type_errors(),
+			*self.action_errors(),
+			*self.filter_errors(),
+			*self.condition_errors(),
+		]
+
+	def stock_entry_type_errors(self):
+		if not self.stock_entry_type:
+			return []
+		purpose = self.stock_entry_purpose()
+		steps = steps_of_purpose(purpose)
+		if not steps:
 			return [
 				self.error(
 					_("A Quality Control Release cannot trigger an inspection — it is the outcome of one.")
 				)
 			]
+		if self.inspect_on in steps:
+			return []
 
-		errors = self.direction_errors()
-		if not self.action:
-			self.action = default_action(self.direction)
-		errors.extend(self.action_errors())
-		errors.extend(self.filter_errors())
-		errors.extend(self.condition_errors())
-		return errors
-
-	def clear_fields_the_document_ignores(self):
-		if self.document_type != "Stock Entry":
-			self.stock_entry_type = None
-		if self.document_type not in TRANSFER_TYPE_DOCUMENTS:
-			self.transfer_type = None
+		inbound = self.inspect_on in INBOUND_STEPS
+		right_step = next((step for step in steps if (step in INBOUND_STEPS) == inbound), steps[0])
+		return [
+			self.error(
+				_(
+					"{0} does not cover Stock Entry Type {1}, whose purpose is {2}. Set Inspect On to {3}."
+				).format(
+					frappe.bold(_(self.inspect_on)),
+					get_link_to_form("Stock Entry Type", self.stock_entry_type),
+					frappe.bold(_(purpose)),
+					frappe.bold(_(right_step)),
+				)
+			)
+		]
 
 	def stock_entry_purpose(self):
 		if not self.stock_entry_type:
 			return None
 		return frappe.get_cached_value("Stock Entry Type", self.stock_entry_type, "purpose")
 
-	def direction_errors(self):
-		allowed = allowed_directions(self.document_type, self.stock_entry_type)
-		event = self.event_label()
-		if len(allowed) == 1:
-			(only,) = tuple(allowed)
-			wrong = self.direction and self.direction != only
-			# auto-set so the user need not pick the only valid direction
-			self.direction = only
-			return [self.error(_("{0} can only be {1}.").format(event, only))] if wrong else []
-		if not self.direction:
-			return [self.error(_("Select a Direction (Inbound or Outbound) for {0}.").format(event))]
-		if self.direction not in allowed:
-			return [self.error(_("{0} cannot be {1}.").format(event, self.direction))]
-		return []
-
 	def action_errors(self):
-		errors = []
-		if self.action == "Quarantine" and self.direction == "Outbound":
-			errors.append(
-				self.error(
-					_(
-						"Quarantine applies only to Inbound movements — outbound stock cannot be "
-						"quarantined. Use Block or Warn instead."
-					)
-				)
-			)
-		if self.document_type == "Goods Inward Note" and self.action == "Quarantine":
-			errors.append(
+		if self.action != "Quarantine" or self.inspect_on in QUARANTINE_STEPS:
+			return []
+		if self.inspect_on == GOODS_INWARD_NOTE:
+			return [
 				self.error(
 					_(
 						"A Goods Inward Note holds goods in custody, not stock — there is nothing to "
-						"quarantine. Use Block or Warn, or trigger on the receipt instead."
+						"quarantine. Use Block or Warn, or set Inspect On to Purchase."
 					)
 				)
+			]
+		return [
+			self.error(
+				_(
+					"Quarantine applies only to stock coming in, not to {0}. Use Block or Warn instead."
+				).format(frappe.bold(_(self.inspect_on)))
 			)
-		return errors
+		]
 
 	def filter_errors(self):
 		from erpnext.stock.services.quality_warehouse import is_quality_warehouse, is_rejected_warehouse
@@ -140,23 +138,15 @@ class ItemQualityTrigger(Document):
 					).format(get_link_to_form("Warehouse", self.warehouse))
 				)
 			)
-		if self.supplier and self.document_type not in BUYING:
+		if self.warehouse and self.inspect_on == GOODS_INWARD_NOTE:
 			errors.append(
 				self.error(
-					_(
-						"Supplier applies only to a buying document: Purchase Receipt, Purchase Invoice, "
-						"Subcontracting Receipt or Goods Inward Note. Clear the Supplier."
-					)
+					_("A Goods Inward Note moves no stock, so a Warehouse cannot match. Clear the Warehouse.")
 				)
 			)
-		if self.customer and self.document_type not in SELLING:
+		if self.supplier and self.inspect_on not in SUPPLIER_STEPS:
 			errors.append(
-				self.error(
-					_(
-						"Customer applies only to a selling document: Delivery Note or Sales Invoice. "
-						"Clear the Customer."
-					)
-				)
+				self.error(_("Supplier applies only to Purchase and Goods Inward Note. Clear the Supplier."))
 			)
 		return errors
 
@@ -188,30 +178,18 @@ class ItemQualityTrigger(Document):
 		"""Whether both rows can decide the same movement, so the first would silently win."""
 		if self.condition or other.condition:
 			return False
-		return self.same_event(other) and self.same_filters(other)
-
-	def same_event(self, other):
-		# a blank Stock Entry Type matches every type, so it overlaps any other type
-		return (
-			self.document_type == other.document_type
-			and _wildcard_equal(self.stock_entry_type, other.stock_entry_type)
-			and (self.direction or "") == (other.direction or "")
-		)
-
-	def same_filters(self, other):
 		# a blank filter matches every value, so it overlaps any other value
-		return all(_wildcard_equal(self.get(field), other.get(field)) for field in FILTER_FIELDS)
+		return self.inspect_on == other.inspect_on and all(
+			_wildcard_equal(self.get(field), other.get(field)) for field in FILTER_FIELDS
+		)
 
 	def blocks_same_row_as(self, other):
 		"""Whether this inbound Block and an outbound Block fall on one Stock Entry row."""
-		if self.document_type != "Stock Entry" or other.document_type != "Stock Entry":
+		if self.inspect_on != STOCK_ENTRY_IN or self.action != "Block" or other.action != "Block":
 			return False
-		if (self.direction, self.action, other.direction, other.action) != (
-			"Inbound",
-			"Block",
-			"Outbound",
-			"Block",
-		):
+		if other.inspect_on == RAW_MATERIALS:
+			return self.stock_entry_purpose() in (None, "Material Transfer for Manufacture")
+		if other.inspect_on != STOCK_ENTRY_OUT:
 			return False
 		if not _wildcard_equal(self.stock_entry_type, other.stock_entry_type):
 			return False
@@ -225,21 +203,19 @@ class ItemQualityTrigger(Document):
 
 	def describe(self):
 		"""The rule in words, kept on the inspections and lots it asks for."""
-		parts = [self.event_label(), _(self.direction or ""), _(self.action or "")]
+		parts = [self.step_label(), _(self.action or "")]
 		for label, value in (
 			(_("Warehouse"), self.warehouse),
 			(_("Supplier"), self.supplier),
-			(_("Customer"), self.customer),
-			(_("Transfer Type"), self.transfer_type and _(self.transfer_type)),
 			(_("Condition"), self.condition),
 		):
 			if value:
 				parts.append(f"{label}: {value}")
 		return " · ".join(part for part in parts if part)
 
-	def event_label(self):
-		document = _(self.document_type)
-		return f"{document} ({self.stock_entry_type})" if self.stock_entry_type else document
+	def step_label(self):
+		step = _(self.inspect_on)
+		return f"{step} ({self.stock_entry_type})" if self.stock_entry_type else step
 
 	def error(self, message):
 		return _("Quality Triggers row #{0}: {1}").format(self.idx, message)
