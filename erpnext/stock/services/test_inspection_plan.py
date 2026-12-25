@@ -836,6 +836,29 @@ class TestMakeInspectionButton(ERPNextTestSuite):
 		self.assertEqual(inspection.quality_rule_source, item.name)
 		self.assertEqual(inspection.quality_rule, trigger.describe())
 
+	def test_new_inspection_takes_the_template_of_the_rule(self):
+		item = make_test_item()
+		rule_template, own_template = make_qi_template(), make_qi_template()
+		make_quality_trigger(
+			item_code=item.name, events=[receipt_event("Block")], inspection_template=rule_template
+		)
+		entry = draft_receipt(item.name)
+
+		for given, expected in ((None, rule_template), (own_template, own_template)):
+			with self.subTest(given=given):
+				inspection = frappe.get_doc(
+					{
+						"doctype": "Quality Inspection",
+						"reference_type": "Stock Entry",
+						"reference_name": entry.name,
+						"item_code": item.name,
+						"inspected_by": frappe.session.user,
+						"quality_inspection_template": given,
+					}
+				).insert()
+				self.assertEqual(inspection.quality_inspection_template, expected)
+				self.assertEqual(len(inspection.readings), 1)
+
 
 def receipt_event(action):
 	return {

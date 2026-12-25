@@ -95,8 +95,8 @@ def get_reference_point(doc, row_name):
 
 
 def get_row_inspection_source(doc, row_name):
-	"""The rule that asks for an inspection of this row, the basis it proposes
-	and the direction of the stock it inspects.
+	"""The rule that asks for an inspection of this row, the basis and template it
+	proposes and the direction of the stock it inspects.
 
 	A row in a Quality Control Warehouse takes them from its lot: inbound. Any
 	other row takes them from its point. Without a point: Sample and no rule."""
@@ -108,7 +108,7 @@ def get_row_inspection_source(doc, row_name):
 				"source_document": doc.name,
 				"source_document_row": row_name,
 			},
-			["inspection_basis", *RULE_FIELDS],
+			["inspection_basis", "inspection_template", *RULE_FIELDS],
 			as_dict=True,
 		)
 		if lot:
@@ -118,6 +118,7 @@ def get_row_inspection_source(doc, row_name):
 	return frappe._dict(
 		rule_fields(point.rule if point else None),
 		inspection_basis=point.inspection_basis if point else "Sample",
+		inspection_template=point.inspection_template if point else None,
 		direction=get_row_direction(doc, row_name, point),
 	)
 

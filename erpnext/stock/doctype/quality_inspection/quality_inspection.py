@@ -404,13 +404,14 @@ class QualityInspection(UnitReadingsMixin, Document):
 		return has_batch, has_no_batch
 
 	def set_inspection_source(self):
-		"""Record which rule asked for the inspection, propose its basis and set its type.
+		"""Record which rule asked for the inspection, propose its basis and template and set its type.
 
 		The rule's source and its text are the lasting record of why an
 		inspection was required: the rule may change later. A lot keeps
 		them for its inspections. A document row asks its inspection point. A basis already on the
 		document is the inspector's choice and is left alone. Without a row there
 		is no point to answer, so the basis is Sample and no rule is recorded.
+		The template is proposed once, on a new inspection without readings of its own.
 
 		The type follows the inspected stock: Incoming for a lot, else the way the
 		row moves. Without a direction a given type stays, a blank one is Outgoing.
@@ -421,7 +422,7 @@ class QualityInspection(UnitReadingsMixin, Document):
 			lot = frappe.db.get_value(
 				"Quality Control Lot",
 				self.reference_name,
-				["inspection_basis", *RULE_FIELDS],
+				["inspection_basis", "inspection_template", *RULE_FIELDS],
 				as_dict=True,
 			)
 			source = frappe._dict(lot or {}, direction=INBOUND)
@@ -441,6 +442,8 @@ class QualityInspection(UnitReadingsMixin, Document):
 		for fieldname in RULE_FIELDS:
 			self.set(fieldname, source.get(fieldname))
 		self.inspection_basis = self.inspection_basis or source.inspection_basis or "Sample"
+		if self.is_new() and not self.quality_inspection_template and not self.readings:
+			self.quality_inspection_template = source.inspection_template
 		self.inspection_type = INSPECTION_TYPES.get(source.direction) or self.inspection_type or "Outgoing"
 
 	def set_batch_from_lot(self):
